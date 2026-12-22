@@ -3,11 +3,18 @@ export const links = {
   studio: 'https://www.thematwellness.com/vallejo',
   policies: 'https://www.thematwellness.com/studio-policies',
   directions: 'https://www.google.com/maps/search/?api=1&query=The+Mat+8332+Bennington+Ct+Vallejo+CA+94591',
+  pinkRoom: 'https://www.thepinkroompilates.com/class-schedule',
+  pinkDirections: 'https://www.google.com/maps/search/?api=1&query=The+Pink+Room+Pilates+104+Browns+Valley+Pkwy+Vacaville+CA',
   events: 'https://docs.google.com/forms/d/e/1FAIpQLSec2_byRjvc9AULCKyb5pn_EidPLUu1J_Wk0TWWJeehD7_Qog/viewform',
   sculptIG: 'https://www.instagram.com/sculptwithkaitlyn/',
   sculptTT: 'https://www.tiktok.com/@sculptwithkaitlyn',
   collective: 'https://www.kaitlynedejercollective.com/',
   linktree: 'https://linktr.ee/kaitlynedejer',
+}
+// Where each studio's classes are booked. Both run the same booking widget (?_mt=).
+export const studios = {
+  mat: { name: 'The Mat', city: 'Vallejo', site: links.studio, instructor: '6139' },
+  pink: { name: 'The Pink Room', city: 'Vacaville', site: links.pinkRoom, instructor: '6117' },
 }
 export const socials = [
   ['Instagram', 'https://www.instagram.com/kaitlynedejer/', 'ig'],

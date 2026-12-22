@@ -1,5 +1,5 @@
 import { env } from 'node:process'
-import { getClasses } from '../server/classes.js'
+import { getAllClasses } from '../server/classes.js'
 import { adminEmail, authenticatedOwner, handleSignIn } from '../server/dashboard-auth.js'
 import { readSettings, saveSettings } from '../server/dashboard-settings.js'
 import {
@@ -11,7 +11,7 @@ async function dashboard(ownerId) {
   const { settings, revision } = await readSettings(ownerId)
   const [inquiries, studio] = await Promise.all([
     databaseRows('inquiries?select=id,created_at,person,brand,email,service,details,timeline,budget&order=created_at.desc&limit=100'),
-    getClasses(new Date(), fetch, 100).catch(() => null),
+    getAllClasses(new Date(), fetch, 100).catch(() => null),
   ])
   return {
     email: adminEmail(), settings, revision, inquiries, classes: studio ?? [], studioAvailable: studio !== null,

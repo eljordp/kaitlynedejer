@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Arrow } from '../components/Icons'
-import { links } from '../content'
+import { links, studios } from '../content'
 import { Editor, Heading, Icon } from './Controls'
 import { dateTime, isHttps, pacificInput, pacificStart, setOverride } from './helpers'
 
@@ -80,19 +80,19 @@ export default function Schedule({ account, draft, update }) {
     <Heading title="Classes & events">Your website shows the next six classes and events. All times are Pacific.</Heading>
     <section className="db-card">
       <div className="db-between">
-        <h2>The Mat</h2>
+        <h2>Studio classes</h2>
         <a className="db-text" href={links.studio} target="_blank" rel="noopener noreferrer">Studio schedule <Arrow /></a>
       </div>
       <p>These classes update automatically. Hiding one here only changes your website.</p>
       {!account.studioAvailable ? <p className="db-empty">The studio schedule is unavailable. Refresh to try again.</p>
-        : !account.classes.length ? <p className="db-empty">No upcoming classes from The Mat.</p>
+        : !account.classes.length ? <p className="db-empty">No upcoming classes at The Mat or The Pink Room.</p>
           : <ul>{account.classes.map(item => {
             const { note, hidden } = overrides[item.id] || {}
             return <li className="db-row" key={item.id}>
               <ClassDate start={item.start} />
               <div className="db-info">
                 <h3>{item.name} {hidden && <span className="db-hidden">Hidden</span>}</h3>
-                <small><time dateTime={item.start}>{dateTime(item.start)}</time> · {item.minutes} min</small>
+                <small>{(studios[item.studio] ?? studios.mat).name} · <time dateTime={item.start}>{dateTime(item.start)}</time> · {item.minutes} min</small>
                 <small>{availability(item)}</small>
                 {note && <p>{note}</p>}
               </div>

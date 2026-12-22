@@ -1,4 +1,4 @@
-import { getClasses, publicClasses } from '../server/classes.js'
+import { getAllClasses, publicClasses } from '../server/classes.js'
 import { readSettings } from '../server/dashboard-settings.js'
 import { refreshDelay } from '../src/site-schedule.js'
 
@@ -15,7 +15,7 @@ export default async function classes(req, res) {
     // Load the full lookahead before hiding classes and adding one-off events.
     // A studio outage needn't take down independently booked events.
     const [studio, { settings }] = await Promise.all([
-      getClasses(new Date(), fetch, 500).catch(() => null),
+      getAllClasses(new Date(), fetch, 500).catch(() => null),
       readSettings(),
     ])
     const classes = publicClasses(studio ?? [], settings)

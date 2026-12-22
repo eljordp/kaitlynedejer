@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { env } from 'node:process'
 import test from 'node:test'
 import handler from '../api/classes.js'
-import { getClasses } from '../server/classes.js'
+import { getAllClasses, getClasses } from '../server/classes.js'
 import { defaultSettings } from '../src/site-defaults.js'
 
 // Never use a developer's database when exercising the public handler.
@@ -94,7 +94,8 @@ test('caches a valid empty schedule and rejects unsupported methods', async t =>
   const post = await call('POST')
   assert.equal(post.statusCode, 405)
   assert.equal(post.headers.get('allow'), 'GET')
-  assert.equal(request.mock.callCount(), 1)
+  // One request per studio: The Mat and The Pink Room.
+  assert.equal(request.mock.callCount(), 2)
 })
 
 const event = {
@@ -182,4 +183,31 @@ test('reports unavailable schedules as uncached 503 responses', async t => {
     assert.equal(res.headers.get('cache-control'), 'no-store')
     assert.match(res.body.error, /temporarily unavailable/)
   }
+})
+
+test('adds The Pink Room’s Sculpt classes with their own IDs, and keeps The Mat’s IDs unchanged', async () => {
+  const pink = {
+    ...sample, id: 6645, name: 'Yoga Sculpt', class_type: { name: 'Yoga Sculpt', duration: 60 },
+    instructors: [{ id: '6117', name: 'Kaitlyn Edejer' }], start_datetime: '2027-01-04T14:20:00Z',
+  }
+  const restorative = { ...pink, id: 6734, name: 'Restorative Yoga-60 MIN', class_type: { name: 'Restorative Yoga-60 MIN', duration: 60 } }
+  const rows = await getAllClasses(now, async url => {
+    if (url.origin === 'https://thepinkstudios.marianatek.com') {
+      assert.equal(url.searchParams.get('instructor'), '6117')
+      return Response.json({ results: [restorative, pink] })
+    }
+    assert.equal(url.origin, 'https://thematwellness.marianatek.com')
+    return Response.json({ results: [sample] })
+  }, 500)
+  assert.deepEqual(rows.map(row => [row.id, row.studio, row.classId]), [
+    ['pink-6645', 'pink', '6645'],
+    ['11', undefined, undefined],
+  ])
+})
+
+test('still shows one studio’s classes when the other studio is down, and fails only when both are', async () => {
+  const rows = await getAllClasses(now, async url => url.origin === 'https://thematwellness.marianatek.com'
+    ? Response.json({ results: [sample] }) : new Response('down', { status: 503 }), 500)
+  assert.deepEqual(rows.map(row => row.id), ['11'])
+  await assert.rejects(getAllClasses(now, async () => new Response('down', { status: 503 })))
 })

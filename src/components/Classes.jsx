@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Arrow, Pin } from './Icons'
-import { eventMedia, links, sculptMedia } from '../content'
+import { eventMedia, links, sculptMedia, studios } from '../content'
 import Clip from './Clip'
 import { useClip } from '../motion'
 import { watchSchedule } from '../site-schedule'
@@ -16,10 +16,11 @@ function ClassRow({ item }) {
   const opens = item.bookingOpens && new Date(item.bookingOpens)
   const upcoming = item.status === 'upcoming'
   const full = item.status === 'full'
+  const place = studios[item.studio] ?? studios.mat
   const target = upcoming || full
-    ? '/schedule/daily/48541?activeDate=' + day.format(start) + '&instructors=6139&locations=48717'
-    : '/classes/' + item.id + '/reserve'
-  const href = item.bookingUrl || links.studio + '?_mt=' + encodeURIComponent(target)
+    ? '/schedule/daily/48541?activeDate=' + day.format(start) + '&instructors=' + place.instructor + '&locations=48717'
+    : '/classes/' + (item.classId ?? item.id) + '/reserve'
+  const href = item.bookingUrl || place.site + '?_mt=' + encodeURIComponent(target)
   const label = item.bookingUrl ? 'View event' : full ? 'Full' : upcoming ? 'View class' : item.status === 'waitlist' ? 'Join waitlist' : 'Reserve'
   const name = !item.bookingUrl && item.name === item.name.toUpperCase()
     ? item.name.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()) : item.name
@@ -29,7 +30,8 @@ function ClassRow({ item }) {
       <time dateTime={item.start}>{date.format(start)}<small>{time.format(start)}</small></time>
       <span>{name}<small>{item.minutes} min</small></span>
       <span className="reserve">{label} <Arrow /></span>
-      {item.location && <small className="opens">{item.location}</small>}
+      {item.bookingUrl ? item.location && <small className="opens">{item.location}</small>
+        : <small className="opens">{place.name} · {place.city}</small>}
       {item.note && <small className="opens">{item.note}</small>}
       {upcoming && opens && <small className="opens">Booking opens {shortDate.format(opens)} at {time.format(opens)} PT</small>}
     </a>
@@ -43,15 +45,18 @@ function Schedule() {
   return <div className="schedule">
     <div className="schedule-head"><h3>Upcoming classes</h3><span>Pacific time</span></div>
     <div className="listings" aria-live="polite" aria-busy={classes === null}>
-      {classes === null ? <p className="status">Checking The Mat’s schedule…</p>
+      {classes === null ? <p className="status">Checking the studio schedules…</p>
         : classes.length ? <ul>{classes.map(item => <ClassRow key={item.id} item={item} />)}</ul>
-        : <p className="status">Look for <strong>KK Edejer</strong> on The Mat’s Vallejo schedule for the latest dates and availability.</p>}
+        : <p className="status">Look for <strong>KK Edejer</strong> on The Mat’s schedule and <strong>Kaitlyn Edejer</strong> on The Pink Room’s for the latest dates.</p>}
     </div>
     <div className="schedule-links">
-      <a href={links.studio} target="_blank" rel="noopener noreferrer">Full studio schedule <Arrow /></a>
+      <span className="studio-links">
+        <a href={links.studio} target="_blank" rel="noopener noreferrer">The Mat <Arrow /></a>
+        <a href={links.pinkRoom} target="_blank" rel="noopener noreferrer">The Pink Room <Arrow /></a>
+      </span>
       <details>
         <summary>First visit?</summary>
-        <p>Create your studio account before class and arrive 10–15 minutes early. Bring water and a towel to cover your mat. Your first mat rental is free. <a href={links.policies} target="_blank" rel="noopener noreferrer">Studio policies <Arrow/></a></p>
+        <p>Create your studio account before class and arrive 10–15 minutes early. Bring water and a towel to cover your mat. Your first mat rental at The Mat is free. <a href={links.policies} target="_blank" rel="noopener noreferrer">The Mat’s policies <Arrow/></a></p>
       </details>
     </div>
   </div>
@@ -70,8 +75,11 @@ export default function Classes() {
   return <section id="sculpt" aria-labelledby="classes-title" className="class-section frame">
     <div className="class-text" data-reveal>
       <h2 id="classes-title">Sculpt with me</h2>
-      <p>From taking to teaching! My classes bring sweaty movement you’ll love, feel-good energy &amp; a little healing. Find me on The Mat’s schedule as <strong>KK Edejer</strong>.</p>
-      <a className="studio" href={links.directions} target="_blank" rel="noopener noreferrer"><Pin/> The Mat · 8332 Bennington Ct, Vallejo, CA <Arrow /></a>
+      <p>From taking to teaching! My classes bring sweaty movement you’ll love, feel-good energy &amp; a little healing. Find me at The Mat in Vallejo (as <strong>KK Edejer</strong>) and The Pink Room in Vacaville.</p>
+      <div className="studios">
+        <a className="studio" href={links.directions} target="_blank" rel="noopener noreferrer"><Pin/> The Mat · 8332 Bennington Ct, Vallejo, CA <Arrow /></a>
+        <a className="studio" href={links.pinkDirections} target="_blank" rel="noopener noreferrer"><Pin/> The Pink Room · 104 Browns Valley Pkwy, Vacaville, CA <Arrow /></a>
+      </div>
       <Schedule />
     </div>
     <a className="event" data-reveal href={links.events} target="_blank" rel="noopener noreferrer">
