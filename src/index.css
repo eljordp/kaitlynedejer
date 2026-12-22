@@ -150,7 +150,13 @@ details p a {color:var(--wine);text-decoration:underline;white-space:nowrap}
 .services li button span {font-size:25px;font-weight:380;line-height:1}
 .services p {padding:0 2% 20px 0;line-height:1.48;font-size:16px}
 .services .button {margin-top:29px}
-.direct {display:inline-block;color:var(--wine);padding:13px 0 0;font-size:15px}
+.service-contacts {margin-top:16px;color:var(--wine)}
+.service-contacts a {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.service-contacts a+a {border-top:1px solid var(--line)}
+.email-contact span {min-width:0;padding:10px 0;overflow-wrap:anywhere;font-size:15px;line-height:1.4}
+.email-contact .arrow {margin-right:4px}
+.email-contact strong {display:block;font-weight:650;font-size:16px}
+.service-contacts .arrow {width:18px;height:18px}
 .samples h3 {font:500 clamp(29px,3vw,44px)/1.2 Note,cursive;color:var(--wine);rotate:-3deg;width:fit-content;margin-bottom:22px}
 .sample-row {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:34px 4%}
 .sample-row figure {position:relative;margin:0}
@@ -319,7 +325,7 @@ dialog.viewer :focus-visible {outline-color:#fff}
   .sample-row figure:hover img {scale:1.05}
   .session:hover {background:#fae6e562}
   .services li button:hover,.schedule-links a:hover,summary:hover {color:var(--red)}
-  .direct:hover,.studio:hover,.link-list a:hover {text-decoration:underline;text-underline-offset:4px}
+  .service-contacts a:hover,.studio:hover,.link-list a:hover {text-decoration:underline;text-underline-offset:4px}
   .top-posts :is(a,button):hover span {color:var(--red)}
   .top-posts button:hover .watch {background:var(--red)}
 }
@@ -368,7 +374,9 @@ dialog.viewer :focus-visible {outline-color:#fff}
   .sample-row {gap:10px}
   .sample-row b {font-size:14px}
   .sample-row small {font-size:12px}
-  .directory {gap:4%}
+  .directory {gap:4%;grid-template-columns:minmax(222px,1fr) 1fr 1fr}
+  .directory a.email-contact {gap:4px}
+  .directory .email-contact span {font-size:14px}
   .link-list a {font-size:15px}
 }
 @media (max-width:740px) {

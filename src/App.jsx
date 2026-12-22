@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Arrow, Calendar, Heart, Pin, SocialIcon } from './components/Icons'
 import Classes from './components/Classes'
+import EmailContacts from './components/EmailContacts'
 import Brands from './components/Brands'
-import { brands, inbox, links, socials as originalSocials } from './content'
+import { brands, links, socials as originalSocials } from './content'
 import { useReveal } from './motion'
 import { useSiteSettings } from './site-profile'
 import './site-public.css'
@@ -146,10 +147,10 @@ function Footer({ socials, shops }) {
         <div id="contact" data-reveal>
           <h2>Get in touch</h2>
           <div className="link-list">
+            <EmailContacts />
             <a href={links.events} target="_blank" rel="noopener noreferrer">Private events <Arrow /></a>
             <a href={links.sculptIG} target="_blank" rel="noopener noreferrer">Sculpt Instagram <Arrow /></a>
             <a href={links.sculptTT} target="_blank" rel="noopener noreferrer">Sculpt TikTok <Arrow /></a>
-            <a href={'mailto:' + inbox}>{inbox}<Arrow /></a>
           </div>
         </div>
         {socials.length > 0 && <div data-reveal style={{ '--d': '.08s' }}>

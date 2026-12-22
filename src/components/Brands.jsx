@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { composeBrief } from '../inquiry'
 import { Arrow, Play } from './Icons'
 import Clip from './Clip'
+import EmailContacts from './EmailContacts'
 import Viewer from './Viewer'
 import { watch } from '../player'
 import { useCountUp } from '../motion'
@@ -139,7 +140,7 @@ function Inquiry({ dialog, selected, setSelected }) {
           <label>Budget <span>(optional)</span><input name="budget" maxLength={60} /></label>
         </div>
         <p>{direct
-          ? (service.contact ? 'Your brief goes to Kaitlyn and her management team. Prefer email? ' : 'Your brief goes to Kaitlyn’s private inbox. Prefer email? ')
+          ? (service.contact ? 'Kaitlyn gets a dashboard copy and her management team gets the email. Prefer email? ' : 'Your brief goes to Kaitlyn’s private inbox. Prefer email? ')
           : 'Review and send your draft in your email app to '}
           <a href={'mailto:' + service.email}>{service.email}</a>
         </p>
@@ -218,7 +219,7 @@ export default function Brands() {
           if (selected === null) setSelected(0)
           dialog.current.showModal()
         }}>Start a brand inquiry <Arrow /></button>
-        <a className="direct" href={'mailto:' + services[selected ?? 0].email}>{services[selected ?? 0].email}</a>
+        <div className="service-contacts"><EmailContacts /></div>
       </div>
       <div className="samples">
         <div className="samples-head">
