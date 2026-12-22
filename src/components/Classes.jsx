@@ -3,6 +3,7 @@ import { Arrow, Pin } from './Icons'
 import { eventMedia, links, sculptMedia } from '../content'
 import Clip from './Clip'
 import { useClip } from '../motion'
+import { watchSchedule } from '../site-schedule'
 
 const pacific = { timeZone: 'America/Los_Angeles' }
 const date = new Intl.DateTimeFormat('en-US', { ...pacific, weekday: 'short', day: 'numeric', month: 'short' })
@@ -18,15 +19,18 @@ function ClassRow({ item }) {
   const target = upcoming || full
     ? '/schedule/daily/48541?activeDate=' + day.format(start) + '&instructors=6139&locations=48717'
     : '/classes/' + item.id + '/reserve'
-  const label = full ? 'Full' : upcoming ? 'View class' : item.status === 'waitlist' ? 'Join waitlist' : 'Reserve'
-  const name = item.name === item.name.toUpperCase()
+  const href = item.bookingUrl || links.studio + '?_mt=' + encodeURIComponent(target)
+  const label = item.bookingUrl ? 'View event' : full ? 'Full' : upcoming ? 'View class' : item.status === 'waitlist' ? 'Join waitlist' : 'Reserve'
+  const name = !item.bookingUrl && item.name === item.name.toUpperCase()
     ? item.name.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()) : item.name
   return <li>
-    <a className="session" href={links.studio + '?_mt=' + encodeURIComponent(target)}
+    <a className="session" href={href}
       target="_blank" rel="noopener noreferrer">
       <time dateTime={item.start}>{date.format(start)}<small>{time.format(start)}</small></time>
       <span>{name}<small>{item.minutes} min</small></span>
       <span className="reserve">{label} <Arrow /></span>
+      {item.location && <small className="opens">{item.location}</small>}
+      {item.note && <small className="opens">{item.note}</small>}
       {upcoming && opens && <small className="opens">Booking opens {shortDate.format(opens)} at {time.format(opens)} PT</small>}
     </a>
   </li>
@@ -34,35 +38,7 @@ function ClassRow({ item }) {
 
 function Schedule() {
   const [classes, setClasses] = useState(null)
-  useEffect(() => {
-    let controller
-    let checkedAt = 0
-    async function refresh() {
-      if (document.hidden || Date.now() - checkedAt < 60000) return
-      controller?.abort()
-      const active = new AbortController()
-      controller = active
-      try {
-        const response = await fetch('/api/classes', { signal: active.signal })
-        if (!response.ok) throw new Error('Schedule unavailable')
-        const data = await response.json()
-        if (!active.signal.aborted) {
-          setClasses(data.classes.filter(item => Date.parse(item.start) > Date.now()))
-          checkedAt = Date.now()
-        }
-      } catch {
-        if (!active.signal.aborted) setClasses([])
-      }
-    }
-    refresh()
-    const timer = setInterval(refresh, 600000)
-    document.addEventListener('visibilitychange', refresh)
-    return () => {
-      controller?.abort()
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', refresh)
-    }
-  }, [])
+  useEffect(() => watchSchedule(setClasses), [])
 
   return <div className="schedule">
     <div className="schedule-head"><h3>Upcoming classes</h3><span>Pacific time</span></div>

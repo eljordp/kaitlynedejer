@@ -29,3 +29,14 @@ test('preserves special characters and project details in both versions', () => 
   assert.match(params.get('body'), /Timeline: March\r\nBudget: To discuss/)
   assert.ok(text.endsWith(params.get('body')))
 })
+
+test('copy includes the reply address when switching to email after a form error', () => {
+  const { href, text } = composeBrief(services[0], { ...sample, email: ' test+reply@example.com ' })
+  assert.match(text, /Reply to: test\+reply@example.com/)
+  assert.ok(text.endsWith(new URL(href).searchParams.get('body')))
+})
+
+test('service IDs are unique and keep management separate', () => {
+  assert.deepEqual(services.map(service => service.id), ['ugc', 'sponsored', 'management', 'consulting'])
+  assert.equal(services.find(service => service.id === 'sponsored').contact, 'Hiller Media Group')
+})

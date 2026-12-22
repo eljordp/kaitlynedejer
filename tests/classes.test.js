@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
+import { env } from 'node:process'
 import test from 'node:test'
 import handler from '../api/classes.js'
 import { getClasses } from '../server/classes.js'
+import { defaultSettings } from '../src/site-defaults.js'
+
+// Never use a developer's database when exercising the public handler.
+delete env.SUPABASE_URL
 
 const now = new Date('2027-01-01T04:00:00Z')
 const sample = {
@@ -39,6 +44,7 @@ test('shows only future, active classes for this instructor and studio, with pub
     { ...sample, location: { id: '99999' } },
     { ...sample, instructors: [{ id: '5555', name: 'KK Edejer' }] },
     { ...sample, is_cancelled: true },
+    { ...sample, is_canceled: true },
     { ...sample, status: 'Class Cancelled' },
     { ...sample, start_datetime: now.toISOString() },
     { ...sample, start_datetime: '2026-12-01T17:00:00Z' },
@@ -65,6 +71,8 @@ test('returns the earliest six classes with studio booking statuses and opening 
     'waitlist', 'full', 'upcoming', 'upcoming', 'scheduled', 'scheduled',
   ])
   assert.equal(rows[3].bookingOpens, booking)
+  const all = await getClasses(now, async () => Response.json({ results }), 500)
+  assert.equal(all.length, 7)
 })
 
 async function call(method = 'GET') {
@@ -82,11 +90,83 @@ test('caches a valid empty schedule and rejects unsupported methods', async t =>
   const request = t.mock.method(globalThis, 'fetch', async () => Response.json({ results: [] }))
   const ok = await call()
   assert.deepEqual(ok.body, { classes: [] })
-  assert.match(ok.headers.get('cache-control'), /s-maxage=600/)
+  assert.match(ok.headers.get('cache-control'), /s-maxage=120/)
   const post = await call('POST')
   assert.equal(post.statusCode, 405)
   assert.equal(post.headers.get('allow'), 'GET')
   assert.equal(request.mock.callCount(), 1)
+})
+
+const event = {
+  id: '1e43d41d-32a0-49b9-bad3-f406e955aea6',
+  name: 'Outdoor Sculpt',
+  start: '2027-01-01T04:01:00.000Z',
+  minutes: 30,
+  bookingUrl: 'https://example.org/reserve?group=outdoor',
+  location: 'The park',
+}
+
+function withSettings(t, settings, studio) {
+  t.mock.timers.enable({ apis: ['Date'], now: now.getTime() })
+  env.SUPABASE_URL = 'https://settings.test'
+  env.SUPABASE_SERVICE_ROLE_KEY = 'test-only'
+  t.after(() => {
+    delete env.SUPABASE_URL
+    delete env.SUPABASE_SERVICE_ROLE_KEY
+  })
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url.origin === 'https://settings.test') return Response.json([{ settings, revision: 2 }])
+    return studio()
+  })
+}
+
+test('merges events before the six-class limit, applying only visible notes and preserving studio statuses', async t => {
+  const results = Array.from({ length: 8 }, (_, i) => ({
+    ...sample, id: i + 1,
+    status: i === 2 ? 'Waitlist' : null,
+    start_datetime: new Date(now.getTime() + (i + 2) * 60000).toISOString(),
+  }))
+  withSettings(t, {
+    ...defaultSettings,
+    events: [
+      { ...event, privateNotes: 'Unpublished' },
+      { ...event, id: '735f34fe-4383-409b-b5fd-f15c688f97b7', start: now.toISOString() },
+    ],
+    overrides: {
+      1: { hidden: true, note: 'Private note' },
+      2: { hidden: true, note: '' },
+      3: { hidden: false, note: 'Bring water', status: 'scheduled', bookingUrl: 'https://example.org' },
+    },
+  }, () => Response.json({ results }))
+  const res = await call()
+  const { classes } = res.body
+  assert.equal(res.statusCode, 200)
+  assert.match(res.headers.get('cache-control'), /s-maxage=60$/)
+  assert.deepEqual(Object.keys(res.body), ['classes'])
+  assert.deepEqual(classes.map(item => item.id), [event.id, '3', '4', '5', '6', '7'])
+  assert.deepEqual(classes[0], event)
+  assert.deepEqual(classes[1], {
+    id: '3', name: 'Sculpt', start: results[2].start_datetime, minutes: 60,
+    bookingOpens: null, status: 'waitlist', note: 'Bring water',
+  })
+  assert.doesNotMatch(JSON.stringify(res.body), /Private|Unpublished|overrides|revision/)
+})
+
+test('shows manual events without caching an outage at the studio', async t => {
+  withSettings(t, { ...defaultSettings, events: [event] }, () => new Response('', { status: 503 }))
+  const res = await call()
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.body, { classes: [event] })
+  assert.equal(res.headers.get('cache-control'), 'no-store')
+})
+
+test('a broken settings read cannot accidentally publish hidden classes or invalid links', async t => {
+  withSettings(t, { ...defaultSettings, events: [{ ...event, bookingUrl: 'javascript:bad()' }] },
+    () => Response.json({ results: [sample] }))
+  const res = await call()
+  assert.equal(res.statusCode, 503)
+  assert.equal(res.headers.get('cache-control'), 'no-store')
+  assert.deepEqual(Object.keys(res.body), ['error'])
 })
 
 test('reports unavailable schedules as uncached 503 responses', async t => {

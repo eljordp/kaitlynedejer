@@ -27,22 +27,26 @@ export const shops = [
 export const inbox = 'kaitlynedejer@yahoo.com'
 export const services = [
   {
+    id: 'ugc',
     title: 'UGC video & photography',
     text: 'I make short videos and product photos for your channels, from a morning matcha routine to three ways to style one jacket.',
     email: inbox,
   },
   {
+    id: 'sponsored',
     title: 'Sponsored posts',
     text: 'Reach my audience with a sponsored Reel or TikTok. Share your launch date and the product you’d like me to try.',
     email: 'kaitlyn@hillermediagroup.com',
     contact: 'Hiller Media Group',
   },
   {
+    id: 'management',
     title: 'Social media management',
     text: 'Through Kaitlyn Edejer Collective, I plan and make an ongoing mix of videos, photos and branded posts for your accounts.',
     email: inbox,
   },
   {
+    id: 'consulting',
     title: '1:1 consulting',
     text: 'Bring your social accounts and goals to a one-on-one session. We’ll look at what’s working and plan what to post next.',
     email: inbox,

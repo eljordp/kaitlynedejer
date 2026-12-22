@@ -1,4 +1,6 @@
-import { getClasses } from '../server/classes.js'
+import { getClasses, publicClasses } from '../server/classes.js'
+import { readSettings } from '../server/dashboard-settings.js'
+import { refreshDelay } from '../src/site-schedule.js'
 
 export default async function classes(req, res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
@@ -10,8 +12,16 @@ export default async function classes(req, res) {
   }
 
   try {
-    const classes = await getClasses()
-    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=600')
+    // Load the full lookahead before hiding classes and adding one-off events.
+    // A studio outage needn't take down independently booked events.
+    const [studio, { settings }] = await Promise.all([
+      getClasses(new Date(), fetch, 500).catch(() => null),
+      readSettings(),
+    ])
+    const classes = publicClasses(studio ?? [], settings)
+    if (!studio && !classes.length) throw new Error('No schedule available')
+    const seconds = Math.floor(refreshDelay(classes) / 1000)
+    if (studio && seconds > 0) res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=' + seconds)
     res.end(JSON.stringify({ classes }))
   } catch {
     res.statusCode = 503

@@ -37,7 +37,9 @@ export function SocialIcon({ type }) {
         <path d="M12 0v10M1 9.5h22M4.2 2l15.6 15M19.8 2 4.2 17M12 16v8" />
       </svg>
     default:
-      return null
+      return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+        <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
+      </svg>
   }
 }
 

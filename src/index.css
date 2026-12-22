@@ -210,6 +210,10 @@ form p {font-size:15px;margin-bottom:17px}
 form p a {text-decoration:underline;text-underline-offset:3px;color:var(--wine)}
 form p[role=status] {margin:16px 0 0;color:var(--wine)}
 form p:empty {display:none}
+.brief-fields {border:0;padding:0;margin:0;min-width:0}
+.brief-fields .actions {flex-wrap:wrap}
+.brief-fields:disabled {opacity:.68}
+.brief-done {margin-top:22px}
 
 /* About & links */
 .about {grid-template-columns:44% 1fr;gap:11%;scroll-margin-top:calc(-.4 * var(--section))}

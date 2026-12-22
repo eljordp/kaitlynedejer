@@ -4,17 +4,29 @@ React and Vite site for Yoga Sculpt bookings, private events and brand inquiries
 
 ## Run locally
 
-Use Node 24. Install with `npm ci`, then run `npm run dev`. Check with `npm test`, `npm run lint` and `npm run build`. Use `npm run preview -- --host 127.0.0.1 --port 4782` to exercise the production bundle. Both local modes serve the same schedule handler as Vercel.
+Use Node 24. Install with `npm ci`, then run `npm run dev`. Check with `npm test`, `npm run lint` and `npm run build`. Use `npm run preview -- --host 127.0.0.1 --port 4782` to exercise the production bundle. Both modes serve the Vercel API handlers. Provide local test configuration in the server process environment. Keep service keys out of the browser and out of Git.
 
 ## Class dates
 
-The Mat’s [Vallejo calendar](https://www.thematwellness.com/vallejo) uses Mariana Tek. The server requests the public calendar for instructor 6139 (KK Edejer) at location 48717. It returns at most six upcoming classes in the next 32 days. Dates use Pacific time. Only successful responses are cached, for ten minutes. The studio owns availability, accounts, reservations, waitlisting and payments. No credentials are needed.
+The Mat’s [Vallejo calendar](https://www.thematwellness.com/vallejo) uses Mariana Tek. The server requests the public calendar for instructor 6139 (KK Edejer) at location 48717. It returns at most six upcoming classes in the next 32 days. Dates use Pacific time. The site polls every two minutes when visible. The shared schedule cache lasts up to two minutes and expires sooner for a class start or booking window. An open tab can take up to four minutes to reflect a change. Started and cancelled classes are excluded. The studio owns availability, accounts, reservations, waitlisting and payments. No credentials are needed.
 
 Keep `api/classes.js` and `server/classes.js` with the Vite project when releasing. Serving just the static dist folder leaves the full studio link working but cannot refresh class dates. If the calendar changes, verify a listed date, instructor and time on the studio’s reservation screen and test a waitlisted class, a future opening and an unavailable feed.
 
+## Owner dashboard
+
+Visit `/dashboard` and sign in with the owner email and the one-time code. Save changes to update the introduction, biography, social links, and shops. Use Classes to add notes, hide a specific class, or add an event with its own HTTPS reservation link. Event times are Pacific. A hidden class stays on the studio schedule. The site shows the next six sessions and events in date order. Refresh reloads dates and the most recent 100 submitted briefs. If a save conflicts with a newer edit, copy any changes you need before reloading.
+
+For a new instance, run `supabase/dashboard.sql`, `supabase/login.sql` and `supabase/inquiries.sql` in this order in a dedicated Supabase project. They create the tables, service-only access and rate limits. Configure these variables on the server only.
+
+- `SUPABASE_URL`, `SUPABASE_ANON_KEY` (publishable key), `SUPABASE_SERVICE_ROLE_KEY` (secret key)
+- `ADMIN_EMAIL` for the single owner and `RESEND_API_KEY` with sending access
+- `RESEND_FROM` for the verified sender. Before verification the default test sender is limited to the Resend account email, which must match the owner and the direct inquiry address.
+
+The server generates an email code with Supabase Auth and sends it with Resend. The first successful verification pins the owner’s user ID. Changing the email variable alone cannot transfer ownership. Sessions last up to 45 minutes. Use separate nonproduction credentials for development and keep production secrets out of preview branches. After changing environment variables, rebuild from the latest main.
+
 ## Brand inquiries
 
-The form builds an email draft locally. A sender can also copy the complete brief. No mail is sent or stored by this site. [Kaitlyn Edejer Collective](https://www.kaitlynedejercollective.com/) lists content creation, photography, management and consulting. The sponsored post option uses management from her creator profiles. Confirm the destinations again if representation changes. Private class inquiries go to Kaitlyn’s public Google Form.
+The sender can submit a brief or copy it. Direct submissions are stored in the private inbox first. The server sends one notification with the sender’s reply address. If notification fails the owner still has the brief. Sponsored posts use management’s address. They open an email draft until a verified custom sender is configured. When the form service is unavailable, email and copy remain available. Private class requests use the linked Google Form. The studio handles all bookings.
 
 ## Content sources
 

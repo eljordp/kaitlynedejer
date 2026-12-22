@@ -9,6 +9,7 @@ export function composeBrief(service, values) {
     'We’re interested in ' + service.title + '.',
     '',
     values.details.trim(),
+    ...(values.email?.trim() ? ['Reply to: ' + values.email.trim()] : []),
     '',
     'Timeline: ' + (values.timeline.trim() || 'Flexible'),
     'Budget: ' + (values.budget.trim() || 'To discuss'),

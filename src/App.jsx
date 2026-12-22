@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Arrow, Calendar, Heart, Pin, SocialIcon } from './components/Icons'
 import Classes from './components/Classes'
 import Brands from './components/Brands'
-import { brands, inbox, links, shops, socials } from './content'
+import { brands, inbox, links, socials as originalSocials } from './content'
 import { useReveal } from './motion'
+import { useSiteSettings } from './site-profile'
+import './site-public.css'
 
 const sections = [
   ['Classes', '#sculpt'], ['Brand work', '#brands'], ['About', '#about'], ['Shop', '#shop'],
@@ -13,7 +15,7 @@ function Signature() {
   return <a className="signature" href="#top" aria-label="Kaitlyn Edejer home">Kaitlyn Edejer<Heart /></a>
 }
 
-function Header() {
+function Header({ hasShop }) {
   const [expanded, setExpanded] = useState(false)
   const toggle = useRef(null)
   return <header className="mast" onBlur={event => {
@@ -29,18 +31,21 @@ function Header() {
       <button ref={toggle} aria-expanded={expanded} aria-controls="sections" className="menu-toggle"
         onClick={() => setExpanded(!expanded)} aria-label={expanded ? 'Close menu' : 'Open menu'}><span/><span/></button>
       <nav className={expanded ? 'open' : ''} id="sections" aria-label="Main">
-        {sections.map(([label, id]) => <a key={id} href={id}>{label}<Arrow dir="down" /></a>)}
+        {sections.map(([label, id]) => (id !== '#shop' || hasShop) && <a key={id} href={id}>{label}<Arrow dir="down" /></a>)}
       </nav>
       <a className="header-link" href="#links">All links <Arrow dir="down" /></a>
     </div>
   </header>
 }
 
-function Socials({ labels = false }) {
+const socialIcons = new Map(originalSocials.map(([name, , icon]) => [name.toLowerCase(), icon]))
+
+function Socials({ socials, labels = false }) {
+  if (!socials.length) return null
   return <div className={labels ? 'link-list' : 'socials'}>
-    {socials.map(([name, url, icon]) =>
-      <a key={name} title={name} aria-label={name} target="_blank" rel="noopener noreferrer" href={url}>
-        <SocialIcon type={icon}/>{labels && <>{name}<Arrow /></>}
+    {socials.map(({ label, url }, index) =>
+      <a key={index} title={label} aria-label={label} target="_blank" rel="noopener noreferrer" href={url}>
+        <SocialIcon type={socialIcons.get(label.toLowerCase())}/>{labels && <>{label}<Arrow /></>}
       </a>)}
   </div>
 }
@@ -90,18 +95,18 @@ function Portraits() {
   </div>
 }
 
-function Hero() {
+function Hero({ intro, socials }) {
   return <>
     <section className="hero frame" aria-label="Introduction">
       <div className="intro">
         <p className="location"><Pin /> San Francisco Bay Area</p>
         <h1>Kaitlyn <span>Edejer<Heart /></span></h1>
-        <p className="lead">I teach Yoga Sculpt in Vallejo and create fashion, fitness, and lifestyle content for brands.</p>
+        <p className="lead">{intro}</p>
         <div className="actions">
           <a className="button" href="#sculpt"><Calendar/> Book a class</a>
           <a className="text-link" href="#brands">Work with me <Arrow dir="down"/></a>
         </div>
-        <Socials />
+        <Socials socials={socials} />
       </div>
       <Portraits />
     </section>
@@ -119,7 +124,7 @@ function Hero() {
   </>
 }
 
-function About() {
+function About({ bio }) {
   return <section id="about" className="frame about" aria-labelledby="about-title">
     <figure data-reveal>
       <img loading="lazy" src="/img/gallery-5.jpg" alt="Kaitlyn on a neighborhood street in San Francisco" />
@@ -127,17 +132,17 @@ function About() {
     </figure>
     <div data-reveal style={{ '--d': '.12s' }}>
       <h2 id="about-title">Hi, I’m KK.<Heart /></h2>
-      <p>I grew up in the Bay Area and started sharing outfits online in 2020. These days, you’ll find me teaching a heated Sculpt class in Vallejo or filming in San Francisco, usually with a matcha in hand.</p>
+      {bio.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
       <p>I also run Kaitlyn Edejer Collective, where I help brands plan their social content and create videos and photos for their own channels.</p>
       <a className="text-link" href={links.collective} target="_blank" rel="noopener noreferrer">Visit the Collective <Arrow /></a>
     </div>
   </section>
 }
 
-function Footer() {
+function Footer({ socials, shops }) {
   return <footer id="links">
     <div className="frame">
-      <div className="directory">
+      <div className="directory" id={shops.length ? undefined : 'shop'}>
         <div id="contact" data-reveal>
           <h2>Get in touch</h2>
           <div className="link-list">
@@ -147,16 +152,16 @@ function Footer() {
             <a href={'mailto:' + inbox}>{inbox}<Arrow /></a>
           </div>
         </div>
-        <div data-reveal style={{ '--d': '.08s' }}>
+        {socials.length > 0 && <div data-reveal style={{ '--d': '.08s' }}>
           <h2>Find me</h2>
-          <Socials labels />
-        </div>
-        <div id="shop" data-reveal style={{ '--d': '.16s' }}>
+          <Socials socials={socials} labels />
+        </div>}
+        {shops.length > 0 && <div id="shop" data-reveal style={{ '--d': '.16s' }}>
           <h2>Shop my picks</h2>
           <div className="link-list">
-            {shops.map(([name, url]) => <a key={name} href={url} rel="noopener noreferrer sponsored" target="_blank">{name}<Arrow /></a>)}
+            {shops.map(({ label, url }, index) => <a key={index} href={url} rel="noopener noreferrer sponsored" target="_blank">{label}<Arrow /></a>)}
           </div>
-        </div>
+        </div>}
       </div>
       <div className="colophon">
         <Signature />
@@ -167,6 +172,7 @@ function Footer() {
 }
 
 export default function App() {
+  const { intro, bio, socials, shops } = useSiteSettings()
   useReveal()
   useEffect(() => {
     const target = document.getElementById(window.location.hash.slice(1))
@@ -174,13 +180,13 @@ export default function App() {
   }, [])
   return <div id="top">
     <a className="skip" href="#sculpt">Skip to class bookings</a>
-    <Header />
+    <Header hasShop={shops.length > 0} />
     <main>
-      <Hero />
+      <Hero intro={intro} socials={socials} />
       <Classes />
       <Brands />
-      <About />
+      <About bio={bio} />
     </main>
-    <Footer />
+    <Footer socials={socials} shops={shops} />
   </div>
 }

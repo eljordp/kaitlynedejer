@@ -1,3 +1,5 @@
+import { isHttps } from '../src/site-links.js'
+
 const studioDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' })
 const locationId = '48717'
 const instructorId = '6139'
@@ -27,7 +29,9 @@ function bookingStatus(status, bookingOpens, now) {
   return 'scheduled'
 }
 
-export async function getClasses(now = new Date(), request = fetch) {
+const byStart = (a, b) => Date.parse(a.start) - Date.parse(b.start)
+
+export async function getClasses(now = new Date(), request = fetch, limit = 6) {
   const response = await request(scheduleUrl(now), { signal: AbortSignal.timeout(5000) })
   if (!response.ok) throw new Error('Studio schedule request failed')
 
@@ -37,8 +41,8 @@ export async function getClasses(now = new Date(), request = fetch) {
   const classes = []
   for (const item of results) {
     if (String(item?.location?.id) !== locationId) continue
-    if (!item.instructors?.some(person => String(person?.id) === instructorId)) continue
-    if (item.is_cancelled || /cancel/i.test(item.status)) continue
+    if (!Array.isArray(item.instructors) || !item.instructors.some(person => String(person?.id) === instructorId)) continue
+    if (item.is_cancelled || item.is_canceled || /cancel/i.test(item.status)) continue
 
     const start = item.start_datetime
     const minutes = Number(item.class_type?.duration)
@@ -56,5 +60,22 @@ export async function getClasses(now = new Date(), request = fetch) {
       bookingOpens,
     })
   }
-  return classes.sort((a, b) => Date.parse(a.start) - Date.parse(b.start)).slice(0, 6)
+  return classes.sort(byStart).slice(0, limit)
+}
+
+export function publicClasses(studio, settings, now = Date.now()) {
+  const classes = []
+  for (const item of studio) {
+    const change = settings?.overrides?.[item.id]
+    if (change?.hidden || !(Date.parse(item.start) > now)) continue
+    // The studio is the only source of booking status, dates and reservation IDs.
+    const note = change?.note?.trim()
+    classes.push(note ? { ...item, note } : item)
+  }
+  for (const event of settings?.events ?? []) {
+    const { id, name, start, minutes, bookingUrl, location } = event
+    if (!(Date.parse(start) > now) || !isHttps(bookingUrl)) continue
+    classes.push({ id, name, start, minutes, bookingUrl, location })
+  }
+  return classes.sort(byStart).slice(0, 6)
 }

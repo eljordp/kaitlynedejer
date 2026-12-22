@@ -1,0 +1,210 @@
+/* Owner dashboard. Keep these styles off the public landing page. */
+.db {
+  --ink:#392621;
+  --wine:#743427;
+  --muted:#73594e;
+  --line:#e9d9cf;
+  --apricot:#ffdfc5;
+  --light:#fff1e6;
+  --card:#fffefa;
+  --edge:clamp(18px,3vw,32px);
+  min-height:100dvh;
+  color:var(--ink);
+  font-size:16px;
+  line-height:1.45;
+  background:linear-gradient(150deg,#fff1e5,transparent 40rem),#fcf7f0;
+  overflow-wrap:anywhere;
+}
+.db :focus-visible {outline-color:#ad4b28;outline-offset:3px}
+.db :is(input,textarea,button,a) {scroll-margin-bottom:144px}
+.db h1 {font:560 clamp(42px,4.7vw,60px)/1.02 var(--display);margin:0;color:var(--wine);letter-spacing:-.045em;white-space:normal}
+.db h2 {font:610 clamp(29px,2.9vw,36px)/1.05 var(--display);color:var(--ink);letter-spacing:-.04em;margin:0}
+.db h3 {font:650 17px/1.32 Hanken,Arial,sans-serif;letter-spacing:-.018em}
+.db p {color:var(--muted);font-size:16px;margin:0;text-wrap:pretty}
+.db small {font-size:14px;color:var(--muted)}
+.db [role=alert] {color:#9f2a28}
+.db [role=status] {display:flex;align-items:center;gap:8px}
+.db button {font-weight:640}
+.db button:disabled {cursor:default;opacity:.45}
+.db button,.db a {transition:background .16s,color .16s,border-color .16s}
+.db-wrap {margin-inline:auto;width:min(92%,1140px)}
+.db-between,.db-actions,.db-light,.db-primary,.db-text,.db-icon,.db-remove {display:flex;align-items:center;gap:8px}
+.db-between {justify-content:space-between;gap:16px}
+.db-icon,.db-light,.db-primary,.db-text,.db-remove {
+  line-height:1.25;font-size:15px;font-weight:650;min-height:44px;
+  color:var(--wine);border-radius:10px;justify-content:center;white-space:nowrap;
+}
+.db-primary {background:var(--wine);color:white;padding:11px 20px}
+.db-light {border:1px solid #d8bcae;background:var(--card);padding:10px 16px}
+.db-icon {width:44px;flex:none}
+.db-text {border-radius:5px}
+.db-top {border-bottom:1px solid var(--line);background:#fffaf3}
+.db-top .db-wrap {min-height:82px}
+.db .signature {font-size:39px}
+.db .signature .heart {color:#c76942}
+.db-center {padding:20vh 5vw;display:grid;gap:18px;text-align:center;justify-content:center;justify-items:center}
+.db .db-center[role=status] {justify-content:center}
+
+/* Sign in */
+.db-welcome {display:grid;place-items:center;min-height:calc(100dvh - 84px);padding:6vh 5vw 11vh}
+.db-login {
+  display:grid;grid-template-columns:41% 1fr;align-items:center;width:min(100%,900px);
+  background:var(--card);border:1px solid var(--line);overflow:hidden;border-radius:24px;
+  box-shadow:0 16px 50px #632f1710;
+}
+.db-login img {height:100%;min-height:460px;object-position:56% center}
+.db-login form {padding:clamp(28px,5vw,60px)}
+.db-eyebrow {text-transform:uppercase;font-weight:720;letter-spacing:.16em;font-size:12px;color:#975230;margin-bottom:12px}
+.db-login h1 {font-size:clamp(38px,5.2vw,52px)}
+.db-login p {margin:12px 0 25px;max-width:36ch}
+.db-login .db-primary {margin-top:20px;width:100%;min-height:51px}
+.db-login .db-text {margin-top:8px;white-space:normal;width:100%}
+.db-login input[name=code] {letter-spacing:.18em;font-weight:600}
+.db-login input::placeholder {letter-spacing:normal;font-weight:400}
+
+/* Owner navigation */
+.db-layout {display:grid;grid-template-columns:23% minmax(0,1fr);gap:6%;padding:clamp(36px,5vw,62px) 0 180px}
+.db aside {position:sticky;top:26px;align-self:start}
+.db-greeting {display:flex;align-items:center;gap:14px;margin:0 0 28px 6px}
+.db-greeting img {width:54px;height:54px;object-position:50% 18%;border-radius:50%}
+.db-greeting b {font:500 28px/1.25 Note,cursive;color:var(--wine)}
+.db-greeting div {min-width:0}
+.db-greeting small {font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.db nav {display:grid;gap:6px}
+.db nav button {display:flex;align-items:center;gap:13px;min-height:49px;border-radius:12px;padding:5px 19px;color:var(--muted)}
+.db nav [aria-current] {background:var(--apricot);color:var(--wine)}
+.db-tools {display:flex;flex-wrap:wrap;gap:4px 18px;border-top:1px solid var(--line);margin:20px 0 0;padding:14px 5px 0}
+.db-tools .db-text {color:var(--muted);font-weight:550;font-size:14px}
+.db-tools svg {width:17px}
+.db-heading {margin:0 0 27px}
+.db-heading p {margin-top:10px}
+.db-card {
+  padding:var(--edge);border:1px solid var(--line);border-radius:20px;
+  background:var(--card);box-shadow:0 2px 6px #78411f06;
+}
+.db-card+.db-card {margin-top:20px}
+.db-card>p {margin:7px 0 0;font-size:15px}
+.db-card>.db-empty {margin:22px 0 0;padding:20px;background:#fcf6ee;border-radius:12px;text-align:center}
+.db-card ul {margin-top:22px}
+.db-row {display:flex;gap:18px;align-items:center;padding:20px 0;border-top:1px solid var(--line)}
+.db-row:last-child {padding-bottom:0}
+.db-info {min-width:0;flex:1}
+.db-info small {margin-top:3px}
+.db-info p {font-size:15px;color:var(--ink);margin-top:7px;white-space:pre-line}
+.db-info .db-text {width:fit-content;min-height:32px;font-size:14px}
+.db-row .db-text+.db-light {min-width:83px;margin-left:7px}
+.db-hidden {display:inline-block;font-weight:600;font-size:12px;margin-left:4px;vertical-align:middle;border-radius:5px;background:#f3eae5;padding:3px 8px;color:var(--muted)}
+.db-day {flex:none;border-radius:12px;text-align:center;padding:8px 0;width:58px;color:var(--wine);background:var(--light);font-size:12px;text-transform:uppercase;letter-spacing:.09em;font-weight:650}
+.db-day b {display:block;font:650 30px/1.1 var(--display);letter-spacing:0}
+.db-link .db-actions {gap:0}
+.db-link .db-light {margin-left:10px}
+.db-link .db-info a {display:flex;align-items:center;gap:6px;color:var(--muted);font-size:14px;min-height:26px;width:fit-content;max-width:100%}
+.db-link .db-info a span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Forms and feedback */
+.db label {margin:0;color:var(--ink)}
+.db label span {margin-left:6px;color:var(--muted);font-size:14px}
+.db :is(input,textarea) {border-radius:9px;min-height:48px;min-width:0;border-color:#bda296;background:#fffdfa;color:var(--ink);margin-top:8px;padding:11px 13px;font-size:16px;line-height:1.5}
+.db textarea {resize:vertical}
+.db label+label,.db-card>label {margin-top:18px}
+.db dialog {padding:var(--edge);background:var(--card);border-radius:20px}
+.db dialog form {display:grid;gap:18px;padding:0}
+.db dialog label {margin:0;min-width:0}
+.db dialog small {font-size:14px}
+.db-times {display:grid;gap:16px;grid-template-columns:minmax(0,1fr) 105px}
+.db-editor-actions {display:flex;justify-content:flex-end;gap:10px;align-items:center}
+.db-remove {margin-right:auto;color:#9f2a28}
+.db-tray {position:fixed;bottom:0;z-index:3;inset-inline:0;border-top:1px solid #dec6b7;background:#fffcf8;box-shadow:0 -5px 26px #5220050c;padding:13px 0 calc(13px + env(safe-area-inset-bottom))}
+.db-tray span {font-size:15px;font-weight:610}
+.db-tray .db-actions,.db-tray .db-primary {flex:none}
+
+/* Inbox */
+.db .db-inbox {padding-block:0}
+.db-inbox .db-empty {margin:20px 0}
+.db-inbox details {text-align:left}
+.db-inbox details+details {border-top:1px solid var(--line)}
+.db-inbox summary {display:flex;align-items:center;gap:18px;padding:22px 0;list-style:none}
+.db-inbox summary::after,.db-inbox summary::-webkit-details-marker {display:none}
+.db-inbox [open] svg {rotate:180deg}
+.db-inbox time {font-size:14px;color:var(--muted)}
+.db-inbox dl {padding:20px;background:#fcf6ee;margin:0 0 22px;border-radius:12px;display:grid;gap:12px 24px;grid-template-columns:auto minmax(0,1fr)}
+.db-inbox dt {font-weight:620;color:var(--muted)}
+.db-inbox dd {margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.db-inbox dd a {color:var(--wine);text-decoration:underline;text-underline-offset:3px}
+
+@media (hover:hover) {
+  .db-primary:hover:not(:disabled) {background:#954227}
+  .db-light:hover:not(:disabled),.db-icon:hover:not(:disabled),.db nav button:hover:not([aria-current]) {background:var(--light);color:var(--wine)}
+  .db a:hover,.db-text:hover,.db-remove:hover {color:#a44a23;text-decoration:underline;text-underline-offset:4px}
+}
+
+@media (max-width:930px) {
+  .db-layout {display:block;max-width:780px;padding-top:22px}
+  .db aside {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;margin-bottom:30px;position:static}
+  .db-greeting,.db-tools {margin:0;padding:0;border:0}
+  .db nav {display:flex;grid-column:1/-1;grid-row:2;border-bottom:1px solid var(--line);padding-bottom:14px}
+  .db nav button {flex:1;justify-content:center;gap:8px;padding-inline:10px}
+  .db-tools {justify-content:flex-end}
+  .db-heading h1 {font-size:48px}
+}
+
+@media (max-width:680px) {
+  .db-top .db-wrap {min-height:66px}
+  .db .signature {font-size:clamp(25px,7.9vw,34px)}
+  .db-top .db-text {font-size:14px;gap:3px}
+  .db-welcome {min-height:calc(100dvh - 67px);padding:26px 4vw}
+  .db-login {display:block;padding:28px 6vw;text-align:center;width:min(100%,470px)}
+  .db-login img {width:100px;height:100px;margin:0 auto 20px;border-radius:50%;min-height:0;object-position:50% 20%}
+  .db-login p {margin:12px auto 20px}
+  .db-login form {padding:0}
+  .db-login label {text-align:left}
+  .db-layout {padding-top:10px}
+  .db aside {margin-bottom:25px;gap:6px}
+  .db-greeting img,.db-greeting small {display:none}
+  .db-greeting b {font-size:23px}
+  .db-tools {gap:13px}
+  .db nav {gap:4px;padding-bottom:10px}
+  .db nav button {flex-direction:column;min-height:60px;gap:4px;font-size:14px;padding:6px 3px;border-radius:10px}
+  .db-heading {margin:0 0 20px}
+  .db-heading h1 {font-size:42px}
+  .db-heading p {font-size:15px}
+  .db-card {border-radius:16px}
+  .db-card>.db-between {gap:8px;flex-wrap:wrap}
+  .db-card ul {margin-top:14px}
+  .db-row {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:6px 11px;padding:16px 0}
+  .db-row>.db-actions,.db-row>.db-light {grid-column:2;justify-self:start}
+  .db-day {width:45px}
+  .db-day b {font-size:25px}
+  .db-light,.db-text,.db-primary,.db-remove {font-size:14px;gap:5px}
+  .db-light {padding-inline:11px}
+  .db .db-link {display:flex;align-items:center;gap:6px}
+  .db-link .db-light {margin-left:4px}
+  .db-link .db-icon {width:35px}
+  .db-tray .db-between {gap:10px}
+  .db-tray span {font-size:14px}
+  .db-tray .db-primary {padding-inline:14px}
+  .db-tray .db-wrap:has([role=alert]) {flex-wrap:wrap}
+  .db-tray [role=alert] {flex:1 1 50%}
+  .db-inbox summary {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px}
+  .db-inbox summary svg {grid-area:1/2/3/3}
+  .db-inbox dl {display:block;padding:14px;font-size:15px}
+  .db-inbox dt {margin:12px 0 3px}
+  .db-inbox dt:first-child {margin-top:0}
+}
+
+@media (max-width:480px) {
+  .db-times {grid-template-columns:1fr}
+  .db-editor-actions {gap:8px;flex-wrap:wrap}
+  .db-editor-actions .db-primary {padding-inline:13px}
+  .db-tray .db-wrap:has(.db-actions) {flex-direction:column;align-items:stretch;gap:7px}
+  .db-tray .db-actions .db-primary {flex:1}
+}
+
+@media (max-width:365px) {
+  .db-tools svg {display:none}
+  .db nav button {font-size:13px}
+  .db-card h2 {font-size:26px}
+  .db-card .db-between .db-text {font-size:13px}
+  .db .db-link {display:grid;grid-template-columns:1fr}
+  .db-link>.db-actions {grid-column:1}
+}

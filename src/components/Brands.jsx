@@ -14,77 +14,143 @@ const feed = [...samples, ...topPosts.map(post => ({ ...post, label: post.where,
   .sort((a, b) => parseCount(b.views).total - parseCount(a.views).total)
 
 function Inquiry({ dialog, selected, setSelected }) {
-  const [copied, setCopied] = useState('')
+  const [message, setMessage] = useState('')
+  const [routes, setRoutes] = useState({})
+  const [state, setState] = useState('editing')
   const form = useRef(null)
   const status = useRef(null)
   const fallback = useRef(null)
+  const requestKey = useRef(null)
   const service = services[selected]
+  const direct = routes.enabled && (service.id !== 'sponsored' || routes.sponsored)
+  const sending = state === 'sending'
+  const saved = state === 'saved'
 
   useEffect(() => {
-    if (copied) {
+    const controller = new AbortController()
+    fetch('/api/inquiries', { signal: controller.signal, credentials: 'omit' })
+      .then(response => response.ok ? response.json() : null)
+      .then(config => { if (config?.enabled && crypto.randomUUID) setRoutes(config) })
+      .catch(() => {}) // The email draft still works offline.
+    return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
+    if (message) {
       const target = fallback.current.hidden ? status.current : fallback.current
       target.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+      if (saved) status.current.focus()
     }
-  }, [copied])
+  }, [message, saved])
 
-  function request() {
+  function clearFeedback() {
+    setMessage('')
+    fallback.current.hidden = true
+  }
+
+  function draft() {
     return composeBrief(service, Object.fromEntries(new FormData(form.current)))
   }
 
-  function compose(event) {
+  async function submit(event) {
     event.preventDefault()
-    window.location.href = request().href
-    setCopied('Review and send in your email app. If it didn’t open, copy your brief instead.')
+    if (sending || saved) return
+    if (!direct) {
+      window.location.href = draft().href
+      setMessage('Review and send in your email app. If it didn’t open, copy your brief instead.')
+      return
+    }
+    const fields = Object.fromEntries(new FormData(form.current))
+    if (requestKey.current?.service !== service.id) {
+      requestKey.current = { service: service.id, id: crypto.randomUUID() }
+    }
+    clearFeedback()
+    setState('sending')
+    try {
+      const response = await fetch('/api/inquiries', {
+        method: 'POST', credentials: 'omit', signal: AbortSignal.timeout(30000),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...fields, service: service.id, requestKey: requestKey.current.id }),
+      })
+      const data = await response.json()
+      if (!response.ok || !data.saved) {
+        setState('editing')
+        setMessage(response.status === 429
+          ? 'The form is busy. Please copy your brief and email it directly.'
+          : data.error || 'Please try again or copy your brief and email it directly.')
+        return
+      }
+      setState('saved')
+      setMessage(data.notified
+        ? 'Thanks! Your brief is in Kaitlyn’s inbox. You can close this window.'
+        : 'Your brief is saved in Kaitlyn’s dashboard. No need to submit it again.')
+      form.current.reset()
+      requestKey.current = null
+    } catch {
+      setState('editing')
+      setMessage('We couldn’t confirm receipt. Try again with the same details or email your brief directly.')
+    }
   }
 
   async function copy() {
     if (!form.current.reportValidity()) return
-    const { text } = request()
+    const { text } = draft()
     try {
       await navigator.clipboard.writeText(text)
-      setCopied('Brief copied. Paste it into your email app to send.')
+      setMessage('Brief copied. Paste it into your email app to send.')
     } catch {
       fallback.current.value = text
       fallback.current.hidden = false
       fallback.current.focus()
       fallback.current.select()
-      setCopied('Select and copy the brief below to send it in your email app.')
+      setMessage('Select and copy the brief below to send it in your email app.')
     }
   }
 
-  return <dialog ref={dialog} aria-labelledby="brief-title" onClose={() => {
-    setCopied('')
-    fallback.current.hidden = true
-  }} onClick={event => {
-    if (event.target === dialog.current) dialog.current.close()
-  }}>
-    <form ref={form} onSubmit={compose} onChange={() => {
-      setCopied('')
-      fallback.current.hidden = true
+  return <dialog ref={dialog} aria-labelledby="brief-title"
+    onCancel={event => { if (sending) event.preventDefault() }}
+    onClose={() => {
+      setState('editing')
+      clearFeedback()
+    }} onClick={event => {
+      if (event.target === dialog.current && !sending) dialog.current.close()
     }}>
-      <button type="button" className="close" aria-label="Close inquiry" onClick={() => dialog.current.close()}>×</button>
-      <h2 id="brief-title">Tell me about your brand</h2>
-      <label>Service
-        <select value={selected} onChange={e => setSelected(Number(e.target.value))}>
-          {services.map(({title}, index) => <option key={title} value={index}>{title}</option>)}
-        </select>
-      </label>
-      <div className="form-row">
-        <label>Your name<input name="person" autoComplete="name" maxLength={64} required pattern=".*\S.*" /></label>
-        <label>Brand<input name="brand" autoComplete="organization" maxLength={80} required pattern=".*\S.*" /></label>
-      </div>
-      <label>Project details<textarea name="details" rows="3" placeholder="What do you want to make and where will it run?" maxLength={600} required onInput={e => e.target.setCustomValidity(e.target.value.trim() ? '' : 'Please describe your project.')} /></label>
-      <div className="form-row">
-        <label>Timeline <span>(optional)</span><input name="timeline" maxLength={70} /></label>
-        <label>Budget <span>(optional)</span><input name="budget" maxLength={60} /></label>
-      </div>
-      <p>Review and send your draft to <a href={'mailto:' + service.email}>{service.email}</a> in your email app.</p>
-      <div className="actions">
-        <button type="submit" className="button">Open email <Arrow /></button>
-        <button type="button" className="text-link" onClick={copy}>Copy brief</button>
-      </div>
-      <p ref={status} role="status">{copied}</p>
+    <form ref={form} onSubmit={submit} onChange={() => {
+      requestKey.current = null
+      clearFeedback()
+    }}>
+      <button type="button" className="close" aria-label="Close inquiry" disabled={sending} onClick={() => dialog.current.close()}>×</button>
+      <h2 id="brief-title">{saved ? 'Inquiry received' : 'Tell me about your brand'}</h2>
+      <fieldset className="brief-fields" hidden={saved} disabled={sending || saved}>
+        <label>Service
+          <select value={selected} onChange={e => setSelected(Number(e.target.value))}>
+            {services.map(({title}, index) => <option key={title} value={index}>{title}</option>)}
+          </select>
+        </label>
+        <div className="form-row">
+          <label>Your name<input name="person" autoComplete="name" maxLength={64} required pattern=".*\S.*" /></label>
+          <label>Brand<input name="brand" autoComplete="organization" maxLength={80} required pattern=".*\S.*" /></label>
+        </div>
+        <label hidden={!direct}>Your email<input name="email" type="email" autoComplete="email" maxLength={254} disabled={!direct} required /></label>
+        <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" hidden />
+        <label>Project details<textarea name="details" rows="3" placeholder="What do you want to make and where will it run?" maxLength={600} required onInput={e => e.target.setCustomValidity(e.target.value.trim() ? '' : 'Please describe your project.')} /></label>
+        <div className="form-row">
+          <label>Timeline <span>(optional)</span><input name="timeline" maxLength={70} /></label>
+          <label>Budget <span>(optional)</span><input name="budget" maxLength={60} /></label>
+        </div>
+        <p>{direct
+          ? (service.contact ? 'Your brief goes to Kaitlyn and her management team. Prefer email? ' : 'Your brief goes to Kaitlyn’s private inbox. Prefer email? ')
+          : 'Review and send your draft in your email app to '}
+          <a href={'mailto:' + service.email}>{service.email}</a>
+        </p>
+        <div className="actions">
+          <button type="submit" className="button">{sending ? 'Sending…' : direct ? 'Send inquiry' : 'Open email'} <Arrow /></button>
+          <button type="button" className="text-link" onClick={copy}>Copy brief</button>
+        </div>
+      </fieldset>
+      <p ref={status} role="status" tabIndex={-1}>{message}</p>
       <textarea ref={fallback} readOnly hidden rows="4" aria-label="Your email draft" />
+      {saved && <button className="button brief-done" type="button" onClick={() => dialog.current.close()}>Done</button>}
     </form>
   </dialog>
 }

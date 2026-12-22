@@ -1,0 +1,12 @@
+/* Allow longer published copy and extra links without squeezing tap targets. */
+.intro .lead,.about p,.directory .link-list a,.session {overflow-wrap:anywhere}
+.about p {white-space:pre-line}
+.intro .socials {flex-wrap:wrap}
+.session>span:nth-child(2) {min-width:0;padding-right:8px}
+
+@media (min-width:741px) {
+  .directory:has(> :nth-child(2):last-child) {grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:740px) {
+  .intro .socials {justify-content:center}
+}
