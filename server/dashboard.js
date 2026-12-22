@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { env } from 'node:process'
+import { isRehearsal } from './editor-mode.js'
 
 export class RequestError extends Error {
   constructor(status, message) {
@@ -9,7 +10,7 @@ export class RequestError extends Error {
 }
 
 export function databaseConfigured() {
-  return Boolean(env.SUPABASE_URL?.trim() && env.SUPABASE_SERVICE_ROLE_KEY?.trim())
+  return !isRehearsal(env) && Boolean(env.SUPABASE_URL?.trim() && env.SUPABASE_SERVICE_ROLE_KEY?.trim())
 }
 
 // Return the Response so callers can distinguish conflicts, auth errors and outages.
@@ -17,6 +18,7 @@ export function databaseConfigured() {
 export async function supabaseRequest(path, {
   method = 'GET', body, headers = {}, serviceRole = false, accessToken,
 } = {}) {
+  if (isRehearsal(env)) throw new Error('Database disabled during rehearsal')
   const base = new URL(env.SUPABASE_URL.trim())
   const url = new URL(path, base)
   const key = (serviceRole ? env.SUPABASE_SERVICE_ROLE_KEY : env.SUPABASE_ANON_KEY)?.trim()

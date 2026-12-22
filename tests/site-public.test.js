@@ -18,7 +18,7 @@ test('the bundled profile preserves existing link labels, order and destinations
 test('profile updates handle new labels, hidden sections and invalid fields independently', () => {
   const link = { label: 'Newsletter', url: 'https://example.org/news' }
   const update = { intro: 'Hello!', bio: 'First.\n\nSecond.', socials: [link], shops: [] }
-  assert.deepEqual(publicProfile({ ...update, overrides: {}, events: [] }), update)
+  assert.deepEqual(publicProfile({ ...update, overrides: {}, events: [] }), { ...update, content: defaultSettings.content })
   const invalid = publicProfile({
     intro: 4,
     bio: update.bio,

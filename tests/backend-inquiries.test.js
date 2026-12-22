@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { env } from 'node:process'
 import test, { beforeEach } from 'node:test'
 import inquiries from '../api/inquiries.js'
+import { defaultSettings } from '../src/site-defaults.js'
 import { inbox, services } from '../src/content.js'
 
 const input = {
@@ -37,8 +38,9 @@ async function call(method = 'POST', body = input, headers = {}) {
   return res
 }
 
-function provider(deliver = async () => Response.json({ id: 'example-id' })) {
+function provider(deliver = async () => Response.json({ id: 'example-id' }), settings = null) {
   fetch.mock.mockImplementation(async url => {
+    if (url.pathname === '/rest/v1/site_settings') return Response.json([{ settings, revision: settings ? 1 : 0 }])
     if (url.pathname === '/rest/v1/rpc/dashboard_save_inquiry') return Response.json('new')
     if (url.pathname === '/rest/v1/inquiries') return new Response(null, { status: 204 })
     return deliver()
@@ -86,8 +88,9 @@ test('store first, then send the approved plain text brief with a reply address 
   provider()
   const spoof = { to: 'other@example.org', reply_to: 'other@example.org', delivery: 'sent', html: 'unsafe' }
   assert.deepEqual((await call('POST', { ...input, ...spoof })).body, { saved: true, notified: true })
-  assert.equal(fetch.mock.callCount(), 3)
-  const [save, email, record] = fetch.mock.calls.map(item => item.arguments)
+  assert.equal(fetch.mock.callCount(), 4)
+  const [profile, save, email, record] = fetch.mock.calls.map(item => item.arguments)
+  assert.equal(profile[0].pathname, '/rest/v1/site_settings')
   assert.equal(save[0].pathname, '/rest/v1/rpc/dashboard_save_inquiry')
   assert.equal(save[1].headers.apikey, env.SUPABASE_SERVICE_ROLE_KEY)
   assert.equal(save[1].method, 'POST')
@@ -139,14 +142,14 @@ test('replays, conflicting request keys, limits and failed storage never cause a
     const response = await call()
     assert.equal(response.statusCode, status)
     if (status === 200) assert.deepEqual(response.body, { saved: true, notified: state === 'sent' })
-    assert.equal(fetch.mock.callCount(), before + 1)
+    assert.equal(fetch.mock.callCount(), before + 2)
   }
   const before = fetch.mock.callCount()
   fetch.mock.mockImplementation(async () => new Response('database details', { status: 500 }))
   const failed = await call()
   assert.equal(failed.statusCode, 503)
   assert.doesNotMatch(failed.body.error, /database details/)
-  assert.equal(fetch.mock.callCount(), before + 1)
+  assert.equal(fetch.mock.callCount(), before + 2)
 })
 
 test('notification outages preserve a successful submission without claiming that an email was sent', async () => {
@@ -158,4 +161,19 @@ test('notification outages preserve a successful submission without claiming tha
     assert.deepEqual((await call()).body, { saved: true, notified: false })
     assert.deepEqual(JSON.parse(fetch.mock.calls.at(-1).arguments[1].body), { delivery: 'failed' })
   }
+})
+
+test('rename the displayed service for new briefs without changing the route or exposing draft titles', async () => {
+  const live = structuredClone(defaultSettings)
+  const draft = structuredClone(defaultSettings)
+  live.content.brand.services[0].title = 'Production package'
+  draft.content.brand.services[0].title = 'Unreleased campaign'
+  live.content.brand.services[0].email = 'untrusted@example.org'
+  provider(undefined, { ...live, schemaVersion: 2, history: { draft } })
+  assert.deepEqual((await call()).body, { saved: true, notified: true })
+  const [, save, mail] = fetch.mock.calls.map(item => JSON.parse(item.arguments[1].body ?? 'null'))
+  assert.equal(save.p_fields.service, 'Production package')
+  assert.deepEqual(mail.to, [inbox])
+  assert.match(mail.subject, /Production package/)
+  assert.doesNotMatch(mail.text, /Unreleased campaign/)
 })

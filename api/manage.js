@@ -1,5 +1,6 @@
+import { editorState } from '../src/settings-history.js'
 import { env } from 'node:process'
-import { getAllClasses } from '../server/classes.js'
+import { getStudioClasses } from '../server/classes.js'
 import { adminEmail, authenticatedOwner, handleSignIn } from '../server/dashboard-auth.js'
 import { readSettings, saveSettings } from '../server/dashboard-settings.js'
 import {
@@ -8,13 +9,13 @@ import {
 
 async function dashboard(ownerId) {
   // Fetch the inbox only after both Auth and the pinned owner ID have matched.
-  const { settings, revision } = await readSettings(ownerId)
+  const state = editorState(await readSettings(ownerId))
   const [inquiries, studio] = await Promise.all([
     databaseRows('inquiries?select=id,created_at,person,brand,email,service,details,timeline,budget&order=created_at.desc&limit=100'),
-    getAllClasses(new Date(), fetch, 100).catch(() => null),
+    getStudioClasses(new Date(), fetch, 500).catch(() => null),
   ])
   return {
-    email: adminEmail(), settings, revision, inquiries, classes: studio ?? [], studioAvailable: studio !== null,
+    email: adminEmail(), ...state, inquiries, classes: studio?.classes ?? [], missing: studio?.missing ?? ['mat', 'pink'], studioAvailable: studio !== null,
   }
 }
 

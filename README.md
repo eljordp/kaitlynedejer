@@ -14,7 +14,15 @@ Keep `api/classes.js` and `server/classes.js` with the Vite project when releasi
 
 ## Owner dashboard
 
-Visit `/dashboard` and sign in with the owner email and the one-time code. Save changes to update the introduction, biography, social links, and shops. Use Classes to add notes, hide a specific class, or add an event with its own HTTPS reservation link. Event times are Pacific. A hidden class stays on the studio schedule. The site shows the next six sessions and events in date order. Refresh reloads dates and the most recent 100 submitted briefs. If a save conflicts with a newer edit, copy any changes you need before reloading.
+Visit `/dashboard` and sign in with the owner email and one-time code. Edit copy, contact labels, brand work, statistics, handwritten notes, links and shops. The Media panel lets you choose bundled photos, video and posters. Classes handles notes, hidden dates and one-off events with HTTPS booking links. Times use Pacific time. Hiding a date here leaves its studio listing intact. Refresh reloads the studio dates and most recent 100 briefs.
+
+**Save draft** keeps edits private across sessions. **Preview** uses the draft and live class dates with external links and sending disabled. **Publish** updates the website after confirmation. **Discard edits** drops only unsaved edits. **Discard draft** returns to the published version. **Restore previous version** swaps the last two published versions once drafts have been cleared. Copy edits you need before reloading after a revision conflict.
+
+Settings use the existing one-row JSONB table. Version 2 keeps published fields at the top level and one private draft and one rollback copy under `history`. Legacy settings normalize on read. Only an authenticated, pinned owner can update a matching revision. A stale dashboard must reload. The public API projects just published content, with dates merged separately.
+
+### Reviewing without credentials
+
+Run `EDITOR_REHEARSAL=1 npm run dev` locally. Vercel previews use the same browser-local rehearsal. Each browser and preview origin has independent storage, an empty inbox, and no real sends. Use the same origin for the dashboard and the site. The studio feeds are public reads. The normal production build always uses the authenticated API. Never configure production credentials in preview.
 
 For a new instance, run `supabase/dashboard.sql`, `supabase/login.sql` and `supabase/inquiries.sql` in this order in a dedicated Supabase project. They create the tables, service-only access and rate limits. Configure these variables on the server only.
 

@@ -3,20 +3,21 @@ import { Arrow, Calendar, Heart, Pin, SocialIcon } from './components/Icons'
 import Classes from './components/Classes'
 import EmailContacts from './components/EmailContacts'
 import Brands from './components/Brands'
-import { brands, links, socials as originalSocials } from './content'
+import { socials as originalSocials } from './content'
 import { useReveal } from './motion'
-import { useSiteSettings } from './site-profile'
+import { ExternalLink, Preview } from './media'
+import { mediaImage } from './media-url'
 import './site-public.css'
 
 const sections = [
   ['Classes', '#sculpt'], ['Brand work', '#brands'], ['About', '#about'], ['Shop', '#shop'],
 ]
 
-function Signature() {
-  return <a className="signature" href="#top" aria-label="Kaitlyn Edejer home">Kaitlyn Edejer<Heart /></a>
+function Signature({ name }) {
+  return <a className="signature" href="#top" aria-label={name + ' home'}>{name}<Heart /></a>
 }
 
-function Header({ hasShop }) {
+function Header({ name, linksLabel, hasShop }) {
   const [expanded, setExpanded] = useState(false)
   const toggle = useRef(null)
   return <header className="mast" onBlur={event => {
@@ -28,13 +29,13 @@ function Header({ hasShop }) {
     }
   }}>
     <div className="frame bar" onClick={e => { if (e.target.closest('a')) setExpanded(false) }}>
-      <Signature />
+      <Signature name={name} />
       <button ref={toggle} aria-expanded={expanded} aria-controls="sections" className="menu-toggle"
         onClick={() => setExpanded(!expanded)} aria-label={expanded ? 'Close menu' : 'Open menu'}><span/><span/></button>
       <nav className={expanded ? 'open' : ''} id="sections" aria-label="Main">
         {sections.map(([label, id]) => (id !== '#shop' || hasShop) && <a key={id} href={id}>{label}<Arrow dir="down" /></a>)}
       </nav>
-      <a className="header-link" href="#links">All links <Arrow dir="down" /></a>
+      <a className="header-link" href="#links">{linksLabel} <Arrow dir="down" /></a>
     </div>
   </header>
 }
@@ -45,149 +46,165 @@ function Socials({ socials, labels = false }) {
   if (!socials.length) return null
   return <div className={labels ? 'link-list' : 'socials'}>
     {socials.map(({ label, url }, index) =>
-      <a key={index} title={label} aria-label={label} target="_blank" rel="noopener noreferrer" href={url}>
+      <ExternalLink key={index} title={label} aria-label={label} href={url}>
         <SocialIcon type={socialIcons.get(label.toLowerCase())}/>{labels && <>{label}<Arrow /></>}
-      </a>)}
+      </ExternalLink>)}
   </div>
 }
 
-const photos = [
-  ['kaitlyn-sculpt', 'Kaitlyn holding her rolled-up yoga mat', 'studio days'],
-  ['gallery-1', 'Kaitlyn in pink by the Golden Gate Bridge', 'my city'],
-  ['sculpt-headset', 'Kaitlyn teaching class with a headset mic', 'teaching mode'],
-  ['gallery-3', 'Kaitlyn in a pink shirt and sunglasses', 'off duty'],
-  ['gallery-2', 'Kaitlyn in a red sweatshirt with a green drink', 'weekend fit'],
-  ['gallery-7', 'Kaitlyn at a sidewalk café', 'matcha break'],
-]
+function Photo({ photo, decorative, ...props }) {
+  return <img src={mediaImage(photo.image)} alt={decorative ? '' : photo.alt}
+    style={{ objectPosition: photo.x + '% ' + photo.y + '%' }} {...props} />
+}
 
-// A stack of instant photos: tap the top one (or the big photo) and it becomes the big photo.
-function Portraits() {
+// Only show real layers. The first item in the saved order starts on top.
+function Portraits({ photos, hint }) {
   const [index, setIndex] = useState(0)
   const [tossing, setTossing] = useState(false)
   const [tapped, setTapped] = useState(false)
+  const timer = useRef(null)
+  useEffect(() => () => clearTimeout(timer.current), [])
   const at = step => photos[(index + step) % photos.length]
-  const [file, alt] = at(0)
-  const [small, , caption] = at(1)
+  const main = at(0)
+  const small = photos.length > 1 && at(1)
   function next() {
     if (tossing) return
     setTapped(true)
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return setIndex((index + 1) % photos.length)
     setTossing(true)
-    setTimeout(() => { setIndex(i => (i + 1) % photos.length); setTossing(false) }, 340)
+    timer.current = setTimeout(() => { setIndex(i => (i + 1) % photos.length); setTossing(false) }, 340)
   }
   return <div className="portraits">
-    <button type="button" className="main-photo" aria-live="polite" aria-label={alt + '. Next photo'} onClick={next}>
-      <img key={file} src={'/img/' + file + '.jpg'} alt={alt} fetchPriority="high" />
-    </button>
+    {small
+      ? <button type="button" className="main-photo" aria-live="polite" aria-label={main.alt + '. Next photo'} onClick={next}>
+          <Photo key={main.id} photo={main} fetchPriority="high" />
+        </button>
+      : <div className="main-photo"><Photo photo={main} fetchPriority="high" /></div>}
     <svg className="rays" viewBox="0 0 80 80" aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round">
       <path d="M57 42Q47 17 48 4M38 52Q19 29 10 28M30 71Q17 66 3 67" strokeWidth="5.5"/>
     </svg>
-    <div className="stack" aria-hidden="true">
-      {[3, 2].map(step => <span key={at(step)[0]} className={'behind b' + step}><img src={'/img/' + at(step)[0] + '.jpg'} alt="" loading="lazy" /></span>)}
-    </div>
-    <button key={small} className={'instant' + (tossing ? ' toss' : '')} aria-label={'Next photo, ' + caption} title="Next photo" onClick={next}>
-      <img src={'/img/' + small + '.jpg'} alt="" />
-      <span>{caption} <Arrow dir="right" /></span>
-    </button>
-    {!tapped && <p className="scribble tap-hint" aria-hidden="true">tap me!
+    {photos.length > 2 && <div className="stack" aria-hidden="true">
+      {[3, 2].map(step => step < photos.length && <span key={at(step).id} className={'behind b' + step}>
+        <Photo photo={at(step)} decorative loading="lazy" />
+      </span>)}
+    </div>}
+    {small && <button key={small.id} className={'instant' + (tossing ? ' toss' : '')}
+      aria-label={'Next photo, ' + (small.caption || small.alt)} title="Next photo" onClick={next}>
+      <Photo photo={small} decorative />
+      <span>{small.caption} <Arrow dir="right" /></span>
+    </button>}
+    {small && hint && !tapped && <p className="scribble tap-hint" aria-hidden="true">{hint}
       <svg viewBox="0 0 60 40" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M3 30C17 36 37 33 52 14"/><path d="M41 15l11-2 1 11"/>
       </svg></p>}
   </div>
 }
 
-function Hero({ intro, socials }) {
+function Hero({ intro, socials, content }) {
+  const { hero, notes, brand: { partners } } = content
   return <>
     <section className="hero frame" aria-label="Introduction">
       <div className="intro">
-        <p className="location"><Pin /> San Francisco Bay Area</p>
-        <h1>Kaitlyn <span>Edejer<Heart /></span></h1>
+        <p className="location"><Pin /> {hero.location}</p>
+        <h1>{hero.firstName} <span>{hero.lastName}<Heart /></span></h1>
         <p className="lead">{intro}</p>
         <div className="actions">
-          <a className="button" href="#sculpt"><Calendar/> Book a class</a>
-          <a className="text-link" href="#brands">Work with me <Arrow dir="down"/></a>
+          <a className="button" href="#sculpt"><Calendar/> {hero.classLabel}</a>
+          <a className="text-link" href="#brands">{hero.brandLabel} <Arrow dir="down"/></a>
         </div>
         <Socials socials={socials} />
       </div>
-      <Portraits />
+      {hero.photos.length > 0 && <Portraits key={hero.photos.map(photo => photo.id).join('/')} photos={hero.photos} hint={notes.tap} />}
     </section>
-    <div className="partners">
+    {partners.length > 0 && <div className="partners">
       <div className="frame" data-reveal>
-        <span>Past partners</span>
-        <div className="wordmarks">
+        <span>{hero.partnersLabel}</span>
+        <div className={'wordmarks' + (partners.length < 6 ? ' short' : '')}>
           <div className="track">
-            {brands.map(name => <span key={name}>{name}</span>)}
-            {brands.map(name => <span key={name + '2'} aria-hidden="true">{name}</span>)}
+            {partners.map((name, i) => <span key={i}>{name}</span>)}
+            {partners.length >= 6 && partners.map((name, i) => <span key={'repeat-' + i} aria-hidden="true">{name}</span>)}
           </div>
         </div>
       </div>
-    </div>
+    </div>}
   </>
 }
 
-function About({ bio }) {
+function About({ bio, about }) {
   return <section id="about" className="frame about" aria-labelledby="about-title">
-    <figure data-reveal>
-      <img loading="lazy" src="/img/gallery-5.jpg" alt="Kaitlyn on a neighborhood street in San Francisco" />
-      <img loading="lazy" src="/img/gallery-8.jpg" alt="Morning matcha at home" />
-    </figure>
+    {about.photos.length > 0 && <figure data-reveal>
+      {about.photos.map(photo => <Photo key={photo.id} photo={photo} loading="lazy" />)}
+    </figure>}
     <div data-reveal style={{ '--d': '.12s' }}>
-      <h2 id="about-title">Hi, I’m KK.<Heart /></h2>
+      <h2 id="about-title">{about.heading}<Heart /></h2>
       {bio.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
-      <p>I also run Kaitlyn Edejer Collective, where I help brands plan their social content and create videos and photos for their own channels.</p>
-      <a className="text-link" href={links.collective} target="_blank" rel="noopener noreferrer">Visit the Collective <Arrow /></a>
+      <p>{about.collectiveText}</p>
+      <ExternalLink className="text-link" href={about.collectiveUrl}>{about.collectiveLabel} <Arrow /></ExternalLink>
     </div>
   </section>
 }
 
-function Footer({ socials, shops }) {
+function Footer({ name, socials, shops, content: { classes, footer } }) {
   return <footer id="links">
     <div className="frame">
       <div className="directory" id={shops.length ? undefined : 'shop'}>
         <div id="contact" data-reveal>
-          <h2>Get in touch</h2>
+          <h2>{footer.contactLabel}</h2>
           <div className="link-list">
-            <EmailContacts />
-            <a href={links.events} target="_blank" rel="noopener noreferrer">Private events <Arrow /></a>
-            <a href={links.sculptIG} target="_blank" rel="noopener noreferrer">Sculpt Instagram <Arrow /></a>
-            <a href={links.sculptTT} target="_blank" rel="noopener noreferrer">Sculpt TikTok <Arrow /></a>
+            <EmailContacts labels={footer} />
+            <ExternalLink href={classes.requestUrl}>{footer.privateLabel} <Arrow /></ExternalLink>
+            <ExternalLink href={classes.sculptIG}>{footer.instagramLabel} <Arrow /></ExternalLink>
+            <ExternalLink href={classes.sculptTT}>{footer.tiktokLabel} <Arrow /></ExternalLink>
           </div>
         </div>
         {socials.length > 0 && <div data-reveal style={{ '--d': '.08s' }}>
-          <h2>Find me</h2>
+          <h2>{footer.socialLabel}</h2>
           <Socials socials={socials} labels />
         </div>}
         {shops.length > 0 && <div id="shop" data-reveal style={{ '--d': '.16s' }}>
-          <h2>Shop my picks</h2>
+          <h2>{footer.shopLabel}</h2>
           <div className="link-list">
-            {shops.map(({ label, url }, index) => <a key={index} href={url} rel="noopener noreferrer sponsored" target="_blank">{label}<Arrow /></a>)}
+            {shops.map(({ label, url }, index) => <ExternalLink key={index} href={url} sponsored>{label}<Arrow /></ExternalLink>)}
           </div>
         </div>}
       </div>
       <div className="colophon">
-        <Signature />
-        <span>© {new Date().getFullYear()} Kaitlyn Edejer</span>
+        <Signature name={name} />
+        <span>© {new Date().getFullYear()} {footer.copyright}</span>
       </div>
     </div>
   </footer>
 }
 
-export default function App() {
-  const { intro, bio, socials, shops } = useSiteSettings()
-  useReveal()
+// Keep in-page navigation functional in the preview without changing browser history.
+function previewNavigation(event) {
+  const anchor = event.target.closest('a')
+  if (!anchor) return
+  event.preventDefault()
+  const target = anchor.getAttribute('href')
+  if (target?.startsWith('#')) document.getElementById(target.slice(1))?.scrollIntoView()
+}
+
+export default function App({ profile, preview = false, schedule }) {
+  const { intro, bio, socials, shops, content } = profile
+  const name = content.hero.firstName + ' ' + content.hero.lastName
+  useReveal(profile)
   useEffect(() => {
+    if (preview) return
     const target = document.getElementById(window.location.hash.slice(1))
     target?.scrollIntoView({ behavior: 'instant' })
-  }, [])
-  return <div id="top">
-    <a className="skip" href="#sculpt">Skip to class bookings</a>
-    <Header hasShop={shops.length > 0} />
-    <main>
-      <Hero intro={intro} socials={socials} />
-      <Classes />
-      <Brands />
-      <About bio={bio} />
-    </main>
-    <Footer socials={socials} shops={shops} />
-  </div>
+  }, [preview])
+  return <Preview.Provider value={preview}>
+    <div id="top" onClickCapture={preview ? previewNavigation : undefined}>
+      <a className="skip" href="#sculpt">Skip to class bookings</a>
+      <Header name={name} linksLabel={content.hero.linksLabel} hasShop={shops.length > 0} />
+      <main>
+        <Hero intro={intro} socials={socials} content={content} />
+        <Classes copy={content.classes} schedule={schedule} />
+        <Brands brand={content.brand} notes={content.notes} footer={content.footer} />
+        <About bio={bio} about={content.about} />
+      </main>
+      <Footer name={name} socials={socials} shops={shops} content={content} />
+    </div>
+  </Preview.Provider>
 }

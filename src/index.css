@@ -517,3 +517,8 @@ dialog.viewer :focus-visible {outline-color:#fff}
   .wordmarks .track {width:auto;flex-wrap:wrap;justify-content:center;gap:10px 0}
   .wordmarks [aria-hidden] {display:none}
 }
+
+.site-loading {min-height:75svh;display:grid;place-items:center;background:var(--paper,#fffaf5);color:var(--muted)}
+.site-loading span {font:500 22px Note,cursive}
+.site-fallback {max-width:34rem;margin:12vh auto;display:grid;gap:1.4rem;padding:1.5rem;overflow-wrap:anywhere}
+.site-fallback h1 {font-size:clamp(36px,7vw,66px)}

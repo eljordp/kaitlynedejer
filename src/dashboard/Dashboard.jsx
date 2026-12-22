@@ -6,9 +6,17 @@ import Schedule from './Schedule'
 import { Profile, Links } from './Profile'
 import Inquiries from './Inquiries'
 import { manage } from './helpers'
+import { ContentEditor } from './ContentEditor'
+import { schemaVersion, validateSettings } from '../settings-history'
+import SitePreview from './SitePreview'
 import './dashboard.css'
 
-const sections = ['Classes', 'Profile', 'Links', 'Inquiries']
+const sections = ['Classes', 'Profile', 'Media', 'Brand work', 'Site text', 'Links', 'Inquiries']
+const review = import.meta.env.EDITOR_REHEARSAL
+const messages = {
+  draft: 'Private draft saved', discard: 'Draft discarded', publish: review ? 'Published in this browser' : 'Website published',
+  restore: 'Previous version restored',
+}
 
 export default function Dashboard() {
   const [account, setAccount] = useState(null)
@@ -18,6 +26,7 @@ export default function Dashboard() {
   const [pending, setPending] = useState('')
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState('')
+  const [preview, setPreview] = useState(null)
   const dirty = account && JSON.stringify(account.settings) !== JSON.stringify(draft)
 
   useEffect(() => {
@@ -57,7 +66,7 @@ export default function Dashboard() {
   }
 
   function update(patch) {
-    setDraft({ ...draft, ...patch })
+    setDraft(current => ({ ...current, ...(typeof patch === 'function' ? patch(current) : patch) }))
     setNotice('')
     if (error?.status !== 409) setError(null)
   }
@@ -77,7 +86,7 @@ export default function Dashboard() {
       const data = await manage('GET')
       const keep = !discard && dirty && data.email === account.email
       if (keep) {
-        setAccount({ ...data, settings: account.settings, revision: account.revision })
+        setAccount({ ...data, settings: account.settings, revision: account.revision, hasDraft: account.hasDraft, canRestore: account.canRestore })
       } else {
         setAccount(data)
         setDraft(data.settings)
@@ -98,26 +107,38 @@ export default function Dashboard() {
     }
   }
 
-  async function save() {
-    if (pending || !dirty) return
-    if (!draft.intro.trim() || !draft.bio.trim()) {
-      selectSection('Profile')
-      setError(new Error('Fill in both profile fields to save.'))
-      return
-    }
-    setPending('save')
+  async function change(action) {
+    if (pending) return
     setNotice('')
     try {
-      const { settings, revision } = await manage('PUT', { settings: draft, revision: account.revision })
-      setAccount({ ...account, settings, revision })
-      setDraft(settings)
+      const settings = ['restore', 'discard'].includes(action) ? undefined : validateSettings(draft)
+      if (action === 'preview') {
+        setPreview(settings)
+        return
+      }
+      const where = review ? 'in this browser only' : 'on your live website'
+      if (action === 'publish' && !window.confirm('Publish all changes ' + where + '?')) return
+      if (action === 'restore' && !window.confirm('Restore the previous version ' + where + '?')) return
+      if (action === 'discard' && !window.confirm('Discard your saved draft and any unsaved edits?')) return
+      setPending(action)
+      const state = await manage('PUT', { action, settings, revision: account.revision, schemaVersion })
+      setAccount({ ...account, ...state })
+      setDraft(state.settings)
       setError(null)
-      setNotice('Changes saved to your website')
+      setNotice(messages[action])
     } catch (err) {
       handleError(err)
     } finally {
       setPending('')
     }
+  }
+
+  function discard() {
+    if (!dirty) return change('discard')
+    if (!window.confirm('Discard unsaved edits and return to the last saved version?')) return
+    setDraft(account.settings)
+    setError(null)
+    setNotice(account.hasDraft ? 'Saved draft reopened' : 'Unsaved edits discarded')
   }
 
   async function logout() {
@@ -145,6 +166,7 @@ export default function Dashboard() {
         <div className="signature">Kaitlyn Edejer<Heart /></div>
         <a href="/" className="db-text" target="_blank" rel="noopener noreferrer">View website <Arrow /></a>
       </div>
+      {review && <p className="db-review">Rehearsal · Changes stay in this browser</p>}
     </header>
     {screen === 'loading' && <p role="status" className="db-center">Opening your dashboard…</p>}
     {screen === 'failure' && <main className="db-center">
@@ -168,32 +190,39 @@ export default function Dashboard() {
           </nav>
           <div className="db-tools">
             <button className="db-text" onClick={() => refresh()}><Icon name="refresh" />{pending === 'refresh' ? 'Refreshing…' : 'Refresh'}</button>
-            <button className="db-text" onClick={logout}><Icon name="logout" />{pending === 'logout' ? 'Signing out…' : 'Sign out'}</button>
+            {!review && <button className="db-text" onClick={logout}><Icon name="logout" />{pending === 'logout' ? 'Signing out…' : 'Sign out'}</button>}
           </div>
         </aside>
         <main>
           {section === 'Classes' && <Schedule account={account} draft={draft} update={update} />}
           {section === 'Profile' && <Profile draft={draft} update={update} />}
+          {['Media', 'Brand work', 'Site text'].includes(section) &&
+            <ContentEditor key={section} section={section} draft={draft} update={update} />}
           {section === 'Links' && <Links draft={draft} update={update} />}
           {section === 'Inquiries' && <Inquiries items={account.inquiries} />}
         </main>
       </div>
-      {(dirty || error || notice) && <div className="db-tray">
+      <div className="db-tray">
         <div className="db-wrap db-between">
-          {error ? <span role="alert">{conflict ? 'Your website changed elsewhere. Copy any edits you want to keep before reloading.' : error.message}</span>
-            : <span role="status">{dirty ? 'Unsaved changes' : <><Icon name="check" />{notice}</>}</span>}
+          <div className="db-state">
+            {error ? <span role="alert">{conflict ? 'Someone saved a new version. Copy any edits you want to keep before reloading.' : error.message}</span>
+              : <span role="status">{dirty ? 'Unsaved edits' : notice || (account.hasDraft ? 'Private draft saved' : 'Published version')}</span>}
+            {!conflict && !dirty && !account.hasDraft && account.canRestore &&
+              <button className="db-text" disabled={!!pending} onClick={() => change('restore')}>Restore previous version</button>}
+            {!conflict && (dirty || account.hasDraft) &&
+              <button className="db-text" disabled={!!pending} onClick={discard}>{dirty ? 'Discard edits' : 'Discard draft'}</button>}
+          </div>
           {conflict ? <button className="db-primary" disabled={!!pending} onClick={() => refresh(true)}>Reload latest</button>
-            : dirty ? <div className="db-actions">
-              <button className="db-light" disabled={!!pending} onClick={() => {
-                if (window.confirm('Discard all unsaved changes?')) {
-                  setDraft(account.settings)
-                  setError(null)
-                }
-              }}>Discard</button>
-              <button className="db-primary" disabled={!!pending} onClick={save}>{pending === 'save' ? 'Saving…' : 'Save changes'}</button>
-            </div> : <button className="db-icon" aria-label="Dismiss" onClick={() => { setNotice(''); setError(null) }}><Icon name="close" /></button>}
+            : <div className="db-actions">
+              <button className="db-light" disabled={!!pending} onClick={() => change('preview')}>Preview</button>
+              {dirty && <button className="db-light" disabled={!!pending} onClick={() => change('draft')}>
+                {pending === 'draft' ? 'Saving…' : 'Save draft'}</button>}
+              {(dirty || account.hasDraft) && <button className="db-primary" disabled={!!pending} onClick={() => change('publish')}>
+                {pending === 'publish' ? 'Publishing…' : 'Publish'}</button>}
+            </div>}
         </div>
-      </div>}
+      </div>
+      {preview && <SitePreview settings={preview} account={account} onClose={() => setPreview(null)} />}
     </>}
   </div>
 }

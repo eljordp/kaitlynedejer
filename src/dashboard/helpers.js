@@ -45,6 +45,10 @@ export function setOverride(overrides, id, changes) {
 export { isHttps } from '../site-links.js'
 
 export async function manage(method, body, signal) {
+  if (import.meta.env?.EDITOR_REHEARSAL) {
+    const { rehearse } = await import('../rehearsal')
+    return rehearse(method, body)
+  }
   const timeout = AbortSignal.timeout?.(30000)
   const response = await fetch('/api/manage', {
     method,

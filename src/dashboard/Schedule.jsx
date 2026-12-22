@@ -1,3 +1,4 @@
+import { ExternalLink } from '../media'
 import { useState } from 'react'
 import { Arrow } from '../components/Icons'
 import { links, studios } from '../content'
@@ -82,8 +83,8 @@ export default function Schedule({ account, draft, update }) {
       <div className="db-between">
         <h2>Studio classes</h2>
         <span>
-          <a className="db-text" href={links.studio} target="_blank" rel="noopener noreferrer">The Mat <Arrow /></a>{' '}
-          <a className="db-text" href={links.pinkRoom} target="_blank" rel="noopener noreferrer">The Pink Room <Arrow /></a>
+          <ExternalLink className="db-text" href={links.studio}>The Mat <Arrow /></ExternalLink>{' '}
+          <ExternalLink className="db-text" href={links.pinkRoom}>The Pink Room <Arrow /></ExternalLink>
         </span>
       </div>
       <p>These classes update automatically. Hiding one here only changes your website.</p>
@@ -123,7 +124,7 @@ export default function Schedule({ account, draft, update }) {
               <h3>{item.name} {past(item) && <span className="db-hidden">Past event</span>}</h3>
               <small><time dateTime={item.start}>{dateTime(item.start)}</time> · {item.minutes} min</small>
               {item.location && <small>{item.location}</small>}
-              {isHttps(item.bookingUrl) && <a className="db-text" href={item.bookingUrl} target="_blank" rel="noopener noreferrer">Booking link <Arrow /></a>}
+              {isHttps(item.bookingUrl) && <ExternalLink className="db-text" href={item.bookingUrl}>Booking link <Arrow /></ExternalLink>}
             </div>
             <button className="db-light" onClick={() => setEditing(item)}><Icon name="edit" />Edit</button>
           </li>

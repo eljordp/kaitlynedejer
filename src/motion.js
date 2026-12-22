@@ -4,7 +4,7 @@ import { countAt } from './numbers'
 const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 // Sections ease in once as they scroll into view. Elements opt in with data-reveal.
-export function useReveal() {
+export function useReveal(profile) {
   useEffect(() => {
     const items = [...document.querySelectorAll('[data-reveal]')]
     if (still() || !('IntersectionObserver' in window)) {
@@ -24,12 +24,24 @@ export function useReveal() {
       if (item.getBoundingClientRect().top < window.innerHeight) item.classList.add('in')
       else observer.observe(item)
     })
-    return () => observer.disconnect()
-  }, [])
+    return () => {
+      observer.disconnect()
+      document.documentElement.classList.remove('reveal-ready')
+    }
+  }, [profile])
 }
 
-// A silent looping clip that plays only while it is on screen. Sound only after a tap.
-export function useClip(sound, onLeave) {
+// Attach only clips that can play now. The play button works even before the
+// visibility observer fires, and starts playback directly during the gesture.
+function playClip(clip, src, sound, onBlocked) {
+  if (clip.getAttribute('src') !== src) clip.src = src
+  clip.muted = !sound
+  clip.play().catch(error => {
+    if (error.name !== 'AbortError') onBlocked()
+  })
+}
+
+export function useClip(sound, src, onLeave) {
   const video = useRef(null)
   const leave = useRef(onLeave)
   const [paused, setPaused] = useState(true)
@@ -37,32 +49,42 @@ export function useClip(sound, onLeave) {
   useEffect(() => {
     const clip = video.current
     if (!clip) return
-    clip.muted = true
-    // Watch both edges: 40% in view starts it, and leaving the screen always stops it,
-    // even if a sound tap started it while it was only partly in view.
+    if (clip.hasAttribute('src') && clip.getAttribute('src') !== src) {
+      clip.removeAttribute('src')
+      clip.load()
+      leave.current?.()
+    }
+    if (!('IntersectionObserver' in window)) return
+    // Start at 40% visibility, stop on leaving, even after a manual play.
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting && entry.intersectionRatio >= 0.38) {
-        // Page clips stay paused while the full-screen viewer is open.
-        if (!still() && !document.querySelector('dialog.viewer[open]')) clip.play().catch(() => setPaused(true))
+        if (clip.paused && !still() && !document.querySelector('dialog.viewer[open]')) {
+          playClip(clip, src, false, () => setPaused(true))
+        }
       } else {
         clip.pause()
-        leave.current?.() // sound goes off once the clip is scrolled away
+        leave.current?.()
       }
     }, { threshold: [0, 0.4] })
     observer.observe(clip)
-    return () => observer.disconnect()
-  }, [])
+    return () => {
+      observer.disconnect()
+      clip.pause()
+    }
+  }, [src])
   useEffect(() => {
-    const clip = video.current
-    if (!clip) return
-    clip.muted = !sound
-    if (sound) clip.play().catch(() => {})
+    if (video.current) video.current.muted = !sound
   }, [sound])
   const events = {
     onPlay: () => setPaused(false),
     onPause: () => setPaused(true),
+    onError: () => setPaused(true),
   }
-  return { video, paused, events }
+  const play = audible => playClip(video.current, src, audible, () => {
+    setPaused(true)
+    leave.current?.()
+  })
+  return { video, paused, events, play }
 }
 
 // A number that counts up from zero the first time it scrolls into view.

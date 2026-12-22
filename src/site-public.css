@@ -1,12 +1,110 @@
-/* Allow longer published copy and extra links without squeezing tap targets. */
-.intro .lead,.about p,.directory .link-list a,.session {overflow-wrap:anywhere}
-.about p {white-space:pre-line}
+/* Editable copy can contain long words and repeated labels on narrow screens. */
+#top {overflow-wrap:anywhere}
+:is(.hero,.about,.class-section,.brand-layout,.directory,.stats dl,.event,.actions,.list-head,.samples-head)>* {min-width:0}
+:is(.intro .lead,.about p,.class-text>p,.event>span:nth-of-type(2),.services li p,details p) {white-space:pre-line}
 .intro .socials {flex-wrap:wrap}
 .session>span:nth-child(2) {min-width:0;padding-right:8px}
+:is(.button,.text-link,.studio,.info a) {max-width:100%}
+.bar {min-height:calc(var(--head) - 1px);height:auto;gap:10px}
+.bar .signature {white-space:normal;flex-shrink:1;min-width:0;max-width:28%}
+.bar .header-link {white-space:normal;line-height:1.17;max-width:26%;min-width:0}
+.colophon .signature {white-space:normal}
+.hero h1 {max-width:100%;white-space:normal}
+.hero h1 span {max-width:calc(100% - .75em)}
+div.main-photo {cursor:default}
+.tap-hint {max-width:65%;text-align:right}
+.instant span {min-height:1.35em}
+.wordmarks.short {mask-image:none}
+.wordmarks.short .track {width:auto;flex-wrap:wrap;justify-content:center;gap:10px 0;animation:none}
+.wordmarks.short span {white-space:normal;padding:0 .75em;max-width:100%}
+.partners .frame>span {max-width:33%;line-height:1.5;padding-block:5px}
 
+.class-section:not(:has(.class-image)) .class-text,.about>div:only-child,.brand-layout>.services:only-child {
+  grid-column:1/-1;width:100%;max-width:42rem;margin-inline:auto
+}
+.about figure img:only-child {width:100%}
+.event span:last-of-type {white-space:normal;max-width:23%;flex:none}
+.event span:nth-of-type(1) {max-width:28%;flex-shrink:.5}
+.studios .studio {min-width:0}
+.services li button {line-height:1.25}
+.services li button span {flex:none}
+.stats dl {align-items:start}
+.stats dl div {max-width:45%}
+.stats dd {grid-template-columns:minmax(0,1fr)}
+.stats dd span {min-width:0}
+.stats.wide dl {display:grid;gap:12px}
+.stats.wide dl div {max-width:none}
+.samples-head h3 {max-width:100%}
+.samples-head h3:not(:last-child) {max-width:50%}
+.scribble.most svg {top:auto;bottom:-1em}
+.scribble.featured {rotate:-3deg;margin:6px 3% 0}
+.list-head .scribble {white-space:normal;text-align:right;max-width:45%;flex:none}
+.top-posts:first-child {margin-top:0}
+.top-posts span {min-width:0}
+.sample-row figure:only-child {grid-column:span 2;width:min(100%,280px)}
+.views {max-width:calc(100% - 16px)}
+#top [aria-disabled=true],.services button:disabled {cursor:default}
+.stage.failed>video {visibility:hidden}
+.viewer-toggle {position:absolute;inset:0;width:100%;height:100%}
+.viewer-toggle:focus-visible {outline-offset:-5px}
+.info {padding-top:76px}
+.info .views {max-width:100%}
+.info:has(.swipe) {padding-top:0}
+.scribble.swipe {position:relative;bottom:auto;margin-bottom:28px;text-align:center;padding-inline:12px}
+.scribble.swipe:has(.touch:empty) {display:none}
+
+@media (hover:hover) and (pointer:fine) {
+  .scribble.swipe:has(.touch:empty) {display:flex}
+  .scribble.swipe:has(.mouse:empty) {display:none}
+}
 @media (min-width:741px) {
   .directory:has(> :nth-child(2):last-child) {grid-template-columns:repeat(2,1fr)}
+  .directory:has(> :only-child) {grid-template-columns:1fr;max-width:34rem}
+}
+@media (max-width:920px) {
+  .event span:nth-of-type(1),.event span:last-of-type {max-width:none}
+  .event {grid-template-columns:auto minmax(0,1fr) minmax(0,22%)}
+  .event:not(:has(.event-clip)) {grid-template-columns:0 minmax(0,1fr) minmax(0,22%)}
 }
 @media (max-width:740px) {
+  .bar {gap:0}
+  .bar .signature {max-width:53%}
+  .bar .header-link {max-width:36%}
+  .bar .menu-toggle {flex:none}
+  .hero h1 span {max-width:none}
   .intro .socials {justify-content:center}
+  .partners .frame>span {max-width:none;text-align:center;padding:0}
+  .event,.event:not(:has(.event-clip)) {grid-template-columns:minmax(0,1fr) auto}
+  .event:not(:has(.event-clip)) {column-gap:0}
+  .tap-hint {max-width:60%}
+  .sample-row:has(figure:only-child) {padding-bottom:0}
+  .sample-row figure:only-child {justify-self:center}
+  .sample-row+.top-posts {margin-top:28px}
+  .schedule-links {column-gap:12px}
+}
+@media (max-width:370px) {
+  .intro .actions {gap:12px}
+  .intro .button,.intro .text-link {font-size:14px}
+  .studio-links {gap:0 12px}
+  .event {padding:18px;column-gap:12px}
+  .event-clip {width:68px}
+  .stats dl {gap:10px}
+  .stats dd {font-size:27px}
+  .views {font-size:10px}
+}
+@media (max-height:660px) {
+  .info {padding:18px 14px calc(14px + env(safe-area-inset-bottom))}
+  .info h3 {font-size:clamp(18px,4dvh,26px)}
+  .info small {font-size:13px;line-height:1.25}
+  .info a {font-size:14px;line-height:1.15;margin-top:8px}
+  .scribble.swipe {font-size:20px;margin-bottom:12px}
+  .scribble.swipe svg {width:14px}
+}
+@media (max-height:450px) {
+  .stage {min-width:min(100%,400px)}
+  .info {max-height:calc(100% - 54px);overflow-y:auto;pointer-events:auto}
+  .scribble.swipe {flex-direction:row;justify-content:center}
+}
+@media (prefers-reduced-motion:reduce) {
+  .wordmarks span {white-space:normal;max-width:100%}
 }

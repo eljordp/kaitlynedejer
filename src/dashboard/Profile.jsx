@@ -1,3 +1,4 @@
+import { ExternalLink } from '../media'
 import { useState } from 'react'
 import { Arrow } from '../components/Icons'
 import { Editor, Heading, Icon } from './Controls'
@@ -63,9 +64,9 @@ function LinkGroup({ title, items, onChange }) {
       : <ul>{items.map(({ label, url }, i) => <li key={i} className="db-row db-link">
         <div className="db-info">
           <h3>{label}</h3>
-          {isHttps(url) && <a href={url} target="_blank" rel="noopener noreferrer">
+          {isHttps(url) && <ExternalLink href={url}>
             <span>{url}</span><Arrow />
-          </a>}
+          </ExternalLink>}
         </div>
         <div className="db-actions">
           <button className="db-icon" disabled={!i} aria-label={'Move ' + label + ' up'} onClick={() => move(i, i - 1)}><Icon name="up" /></button>

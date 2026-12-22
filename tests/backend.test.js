@@ -222,7 +222,7 @@ test('raw studio dates, saved settings and the latest inquiries stay separate, e
   const loaded = await call('GET', null, signedIn)
   assert.equal(loaded.statusCode, 200)
   assert.equal(loaded.body.studioAvailable, true)
-  assert.equal(loaded.body.classes.length, 100)
+  assert.equal(loaded.body.classes.length, 101)
   assert.equal(loaded.body.classes[20].id, '21')
   assert.equal(fetch.mock.calls[0].arguments[1].headers.Authorization, 'Bearer ' + token)
   const [inboxUrl] = fetch.mock.calls.find(item => item.arguments[0].pathname === '/rest/v1/inquiries').arguments
@@ -231,6 +231,7 @@ test('raw studio dates, saved settings and the latest inquiries stay separate, e
   available = false
   assert.deepEqual((await call('GET', null, signedIn)).body, {
     email, settings, revision: 3, inquiries: [inquiry], classes: [], studioAvailable: false,
+    schemaVersion: 2, hasDraft: false, canRestore: false, missing: ['mat', 'pink'],
   })
 })
 
@@ -238,17 +239,20 @@ test('atomic compare-and-save handles competing edits without overwriting the ne
   let revision = 0
   fetch.mock.mockImplementation(async url => {
     if (url.pathname === '/auth/v1/user') return Response.json(owner)
+    if (!url.searchParams.has('revision')) return Response.json([{ settings: null, revision: 0 }])
     if (url.searchParams.get('revision') !== 'eq.' + revision) return Response.json([])
     return Response.json([{ revision: ++revision }])
   })
-  const save = () => call('PUT', { revision: 0, settings }, signedIn)
+  const save = () => call('PUT', { action: 'publish', schemaVersion: 2, revision: 0, settings }, signedIn)
   const results = await Promise.all([save(), save()])
   assert.deepEqual(results.map(item => item.statusCode).sort(), [200, 409])
-  assert.deepEqual(results.find(item => item.statusCode === 200).body, { settings, revision: 1 })
+  assert.deepEqual(results.find(item => item.statusCode === 200).body, { settings, revision: 1, schemaVersion: 2, hasDraft: false, canRestore: true })
   const [url, options] = fetch.mock.calls.find(item => item.arguments[1].method === 'PATCH').arguments
   assert.equal(url.searchParams.get('owner_id'), 'eq.' + id)
   assert.equal(url.searchParams.get('revision'), 'eq.0')
-  assert.deepEqual(JSON.parse(options.body), { settings, revision: 1 })
+  assert.deepEqual(JSON.parse(options.body), {
+    settings: { ...settings, schemaVersion: 2, history: { previous: defaultSettings, draft: null } }, revision: 1,
+  })
   assert.equal((await call('PUT', { revision: '0', settings }, signedIn)).statusCode, 400)
 })
 
@@ -282,7 +286,7 @@ test('public reads return only validated profile fields and never disclose class
     settings: { ...settings, secret: 'private', shops: [{ ...shops[0], secret: 'private' }] },
     owner_id: id, revision: 1,
   }]))
-  assert.deepEqual((await read()).body, { settings: { intro, bio, socials, shops: [shops[0]] } })
+  assert.deepEqual((await read()).body, { settings: { intro, bio, socials, content: settings.content, shops: [shops[0]] } })
   fetch.mock.mockImplementation(async () => Response.json([{ settings: { ...settings, socials: [{}] }, revision: 1 }]))
   assert.equal((await read()).statusCode, 503)
   fetch.mock.mockImplementation(async () => new Response('private', { status: 500 }))
@@ -299,4 +303,64 @@ test('only approved Supabase endpoints receive credentials, including legacy ser
   const response = await supabaseRequest('/rest/v1/inquiries', { serviceRole: true, method: 'POST', body: {} })
   assert.equal(response.status, 409)
   assert.equal(fetch.mock.calls[0].arguments[1].headers.Authorization, 'Bearer example.legacy.jwt')
+})
+
+test('an owner can preview edits privately, discard, publish and undo a legacy row without leaking history', async () => {
+  const legacy = { ...settings, shops: [], socials: [], overrides: {
+    ...settings.overrides, 'pink-81': { hidden: true, note: 'Keep private' },
+  } }
+  delete legacy.content
+  let row = { revision: 19, settings: legacy }
+  fetch.mock.mockImplementation(async (url, opts) => {
+    if (url.pathname === '/auth/v1/user') return Response.json(owner)
+    if (url.pathname !== '/rest/v1/site_settings') throw new Error('Unexpected request')
+    if (opts.method === 'PATCH') {
+      assert.equal(url.searchParams.get('revision'), 'eq.' + row.revision)
+      assert.equal(url.searchParams.get('owner_id'), 'eq.' + id)
+      row = JSON.parse(opts.body)
+    }
+    return Response.json([row])
+  })
+  const read = async () => (await call('GET', null, {}, site)).body.settings
+  const original = await read()
+  const edited = structuredClone({ ...legacy, content: defaultSettings.content, intro: 'New introduction' })
+  edited.content.hero.photos[0].image = 'gallery-1'
+  edited.events[0].name = 'Draft event'
+  const edit = (action, fields) => call('PUT', {
+    action, schemaVersion: 2, revision: row.revision, settings: fields,
+  }, signedIn)
+  assert.deepEqual(original.shops, [])
+  assert.equal((await call('PUT', { revision: row.revision, settings }, signedIn)).statusCode, 409)
+  assert.equal((await edit('restore')).statusCode, 400)
+  assert.equal((await edit('draft', edited)).body.hasDraft, true)
+  assert.deepEqual(await read(), original)
+  assert.deepEqual(row.settings.events, legacy.events)
+  assert.deepEqual((await edit('discard')).body.settings, { ...legacy, content: defaultSettings.content })
+  assert.equal((await edit('publish', edited)).body.canRestore, true)
+  const live = await read()
+  assert.equal(live.content.hero.photos[0].image, 'gallery-1')
+  assert.equal(live.intro, edited.intro)
+  assert.doesNotMatch(JSON.stringify(live), /Draft event|Keep private|history|owner_id|overrides/)
+  await edit('draft', settings)
+  assert.equal((await edit('restore')).statusCode, 400)
+  assert.deepEqual(await read(), live)
+  await edit('discard')
+  assert.deepEqual((await edit('restore')).body.settings, { ...legacy, content: defaultSettings.content })
+  assert.deepEqual(await read(), original)
+  assert.deepEqual(row.settings.overrides, legacy.overrides)
+  assert.deepEqual(row.settings.events, legacy.events)
+  await edit('restore')
+  assert.deepEqual(await read(), live)
+})
+
+test('a preview deployment ignores inherited account credentials on every dashboard operation', async t => {
+  const before = env.VERCEL_ENV
+  t.after(() => { if (before === undefined) delete env.VERCEL_ENV
+    else env.VERCEL_ENV = before })
+  env.VERCEL_ENV = 'preview'
+  assert.equal((await call('GET', null, signedIn)).statusCode, 503)
+  assert.equal((await call('POST', { action: 'login', email })).statusCode, 503)
+  assert.equal((await call('PUT', { action: 'publish', settings, schemaVersion: 2, revision: 0 }, signedIn)).statusCode, 503)
+  assert.deepEqual((await call('GET', null, {}, site)).body, { settings: null })
+  assert.equal(fetch.mock.callCount(), 0)
 })

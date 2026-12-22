@@ -16,7 +16,7 @@ export default async function classes(req, res) {
     // A studio outage needn't take down independently booked events.
     const [studio, { settings }] = await Promise.all([
       getStudioClasses(new Date(), fetch, 500).catch(() => null),
-      readSettings(),
+      readSettings(undefined, { scheduleOnly: true }),
     ])
     const classes = publicClasses(studio?.classes ?? [], settings)
     if (!studio && !classes.length) throw new Error('No schedule available')

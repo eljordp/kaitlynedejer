@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto'
 import { isIP } from 'node:net'
 import { env } from 'node:process'
 import { inbox, services } from '../src/content.js'
-import { uuidPattern } from './dashboard-settings.js'
+import { uuidPattern, readSettings } from './dashboard-settings.js'
 import { databaseConfigured, RequestError, supabaseRequest } from './dashboard.js'
 
 const testSender = 'Kaitlyn Edejer <onboarding@resend.dev>'
@@ -99,10 +99,15 @@ async function notify(key, fields, service) {
 }
 
 export async function submitInquiry(req, input) {
-  const { key, fields, service } = parseInquiry(input)
+  const { key, fields, service: route } = parseInquiry(input)
   const { enabled, sponsored } = inquiryAvailability()
-  if (!enabled || (service.email !== inbox && !sponsored)) throw new RequestError(503, unavailable)
+  if (!enabled || (route.email !== inbox && !sponsored)) throw new RequestError(503, unavailable)
 
+  // A content edit can rename an offering but never change its recipient.
+  const published = await readSettings().catch(() => null)
+  const title = published?.settings?.content.brand.services.find(row => row.id === route.id)?.title
+  const service = { ...route, title: title ? title.replace(/[\r\n]+/g, ' ') : route.title }
+  fields.service = service.title
   const response = await supabaseRequest('/rest/v1/rpc/dashboard_save_inquiry', {
     method: 'POST', serviceRole: true,
     body: { p_key: key, p_client: clientHash(req), p_fields: fields },

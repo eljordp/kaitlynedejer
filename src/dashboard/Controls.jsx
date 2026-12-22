@@ -2,6 +2,9 @@ import { useEffect, useRef } from 'react'
 import { Calendar } from '../components/Icons'
 
 const paths = {
+  media: 'M3 4h18v16H3zM3 17l6-6 4 4 3-3 5 5M15 8a1 1 0 1 0 2 0 1 1 0 1 0-2 0',
+  'brand work': 'M3 7h18v13H3zM8 7V4h8v3M3 12h18M12 11v3',
+  'site text': 'M4 8V4h16v4M12 4v16m-4 0h8',
   profile: 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0',
   links: 'M10 14l4-4m-2-4 2-2a4.25 4.25 0 0 1 6 6l-4 4a4.25 4.25 0 0 1-5 1m1 3-2 2a4.25 4.25 0 0 1-6-6l4-4a4.25 4.25 0 0 1 5-1',
   inquiries: 'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM3 6l9 7 9-7',
@@ -63,7 +66,7 @@ export function Editor({ title, onClose, onApply, onRemove, children, action = '
         <button className="db-icon" aria-label="Close editor" type="button" onClick={cancel}><Icon name="close" /></button>
       </div>
       {children}
-      <small>Save changes on your dashboard to update the website.</small>
+      <small>Apply your edits, then publish from the dashboard when ready.</small>
       <div className="db-editor-actions">
         {onRemove && <button className="db-remove" type="button" onClick={() => {
           if (window.confirm('Remove this item from your draft?')) onRemove()

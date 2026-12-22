@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { composeBrief } from '../inquiry'
 import { Arrow, Play } from './Icons'
 import Clip from './Clip'
@@ -6,15 +6,12 @@ import EmailContacts from './EmailContacts'
 import Viewer from './Viewer'
 import { watch } from '../player'
 import { useCountUp } from '../motion'
-import { parseCount } from '../numbers'
-import { services, samples, stats, topPosts } from '../content'
+import { services as routesByService } from '../content'
+import { brandLists, formatViews } from '../editor-model'
+import { Preview, ExternalLink } from '../media'
+import { mediaImage, mediaVideo } from '../media-url'
 
-// Every post with a clip, biggest first: what the full-screen viewer swipes through.
-const feed = [...samples, ...topPosts.map(post => ({ ...post, label: post.where, image: post.video }))]
-  .filter(post => post.video)
-  .sort((a, b) => parseCount(b.views).total - parseCount(a.views).total)
-
-function Inquiry({ dialog, selected, setSelected }) {
+function Inquiry({ dialog, services, selected, setSelected }) {
   const [message, setMessage] = useState('')
   const [routes, setRoutes] = useState({})
   const [state, setState] = useState('editing')
@@ -22,7 +19,7 @@ function Inquiry({ dialog, selected, setSelected }) {
   const status = useRef(null)
   const fallback = useRef(null)
   const requestKey = useRef(null)
-  const service = services[selected]
+  const service = services.find(item => item.id === selected)
   const direct = routes.enabled && (service.id !== 'sponsored' || routes.sponsored)
   const sending = state === 'sending'
   const saved = state === 'saved'
@@ -124,8 +121,8 @@ function Inquiry({ dialog, selected, setSelected }) {
       <h2 id="brief-title">{saved ? 'Inquiry received' : 'Tell me about your brand'}</h2>
       <fieldset className="brief-fields" hidden={saved} disabled={sending || saved}>
         <label>Service
-          <select value={selected} onChange={e => setSelected(Number(e.target.value))}>
-            {services.map(({title}, index) => <option key={title} value={index}>{title}</option>)}
+          <select value={selected} onChange={e => setSelected(e.target.value)}>
+            {services.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
           </select>
         </label>
         <div className="form-row">
@@ -156,22 +153,21 @@ function Inquiry({ dialog, selected, setSelected }) {
   </dialog>
 }
 
-function Sample({ item, index, sound, setSound, open }) {
-  const poster = '/img/' + item.image + '.jpg'
+function Sample({ item, index, sound, setSound, open, note }) {
+  const poster = mediaImage(item.image)
   return <figure data-reveal style={{ '--d': (index % 3) * 0.09 + 's' }}>
-    {item.views && <span className="views">{item.views} views</span>}
+    <span className="views">{formatViews(item.views)} views</span>
     {item.video
-      ? <Clip src={'/video/' + item.video + '.mp4'} poster={poster} label={item.title + ', ' + item.label}
-          sound={sound === index} onSound={item.sound === false ? null : on => setSound(on ? index : null)}
-          onOpen={() => open(item.video)} />
-      : <a className="clip" href={item.url} target="_blank" rel="noopener noreferrer" tabIndex={-1} aria-hidden="true">
+      ? <Clip src={mediaVideo(item.video)} poster={poster} label={item.title + ', ' + item.label}
+          sound={sound === item.id} onSound={on => setSound(on ? item.id : null)}
+          onOpen={() => open(item.id)} />
+      : <ExternalLink className="clip" href={item.url} tabIndex={-1} aria-hidden="true">
           <img src={poster} alt="" loading="lazy" />
-        </a>}
+        </ExternalLink>}
     <figcaption>
-      {item.url
-        ? <a href={item.url} target="_blank" rel="noopener noreferrer"><b>{item.title}<Arrow /></b></a>
-        : <b>{item.title}</b>}
+      <ExternalLink href={item.url}><b>{item.title}<Arrow /></b></ExternalLink>
       <small>{item.label}</small>
+      {note && <p className="scribble featured">{note}</p>}
     </figcaption>
   </figure>
 }
@@ -181,78 +177,93 @@ function Count({ value }) {
   return <dd ref={ref}><span className="final">{value}</span><span className="running" aria-hidden="true">{shown}</span></dd>
 }
 
-function Stats() {
+function Stats({ stats }) {
   if (!stats.items.length) return null
-  return <div className="stats" data-reveal>
-    <dl>{stats.items.map(([value, label]) => <div key={label}><dt>{label}</dt><Count value={value} /></div>)}</dl>
+  const wide = stats.items.some(([value]) => value.length > 6)
+  return <div className={wide ? 'stats wide' : 'stats'} data-reveal>
+    <dl>{stats.items.map(([value, label], index) =>
+      <div key={index}><dt>{label}</dt><Count key={value} value={value} /></div>)}</dl>
     <small>{stats.checked}</small>
   </div>
 }
 
-export default function Brands() {
-  const [selected, setSelected] = useState(0)
+export default function Brands({ brand, notes, footer }) {
+  const preview = useContext(Preview)
+  const [selected, setSelected] = useState(routesByService[0].id)
   const [sound, setSound] = useState(null)
   const [watching, setWatching] = useState(null)
   const dialog = useRef(null)
   const stop = useCallback(() => setWatching(null), [])
-  function open(video) {
-    const index = feed.findIndex(post => post.video === video)
+  // The editor supplies only the copy. Match each card to its original recipient by ID.
+  const services = routesByService.map(route => {
+    const { title, text } = brand.services.find(service => service.id === route.id)
+    return { ...route, title, text }
+  })
+  const { selected: samples, mostViewed, feed } = useMemo(() => brandLists(brand), [brand])
+  const start = feed.findIndex(post => post.id === watching)
+  function open(id) {
+    const post = feed.find(item => item.id === id)
+    if (!post) return
     setSound(null)
-    watch(feed[index])
-    setWatching(index)
+    watch(post)
+    setWatching(id)
   }
+  const noteAtHeading = notes.most && samples[0]?.id === notes.mostId
   return <section className="brands" id="brands" aria-labelledby="brands-title">
     <div className="frame brand-layout">
       <div className="services" data-reveal>
-        <h2 id="brands-title">Work with me</h2>
-        <Stats />
+        <h2 id="brands-title">{brand.heading}</h2>
+        <Stats stats={brand.stats} />
         <ul>
-          {services.map(({title, text}, i) => <li key={title}>
-            <button type="button" aria-expanded={i === selected} aria-controls={'service-' + i}
-              onClick={() => setSelected(i === selected ? null : i)}>
-              {title}<span aria-hidden="true">{selected === i ? '−' : '+'}</span>
+          {services.map(({ id, title, text }) => <li key={id}>
+            <button type="button" aria-expanded={id === selected} aria-controls={'service-' + id}
+              onClick={() => setSelected(id === selected ? null : id)}>
+              {title}<span aria-hidden="true">{selected === id ? '−' : '+'}</span>
             </button>
-            <p hidden={selected !== i} id={'service-' + i}>{text}</p>
+            <p hidden={selected !== id} id={'service-' + id}>{text}</p>
           </li>)}
         </ul>
-        <button className="button" onClick={() => {
-          if (selected === null) setSelected(0)
+        <button type="button" className="button" disabled={preview} onClick={() => {
+          if (selected === null) setSelected(services[0].id)
           dialog.current.showModal()
-        }}>Start a brand inquiry <Arrow /></button>
-        <div className="service-contacts"><EmailContacts /></div>
+        }}>{brand.inquiryLabel} <Arrow /></button>
+        <div className="service-contacts"><EmailContacts labels={footer} /></div>
       </div>
-      <div className="samples">
-        <div className="samples-head">
-          <h3>Selected work</h3>
-          <p className="scribble most" aria-hidden="true">my most viewed ever!
-            <svg viewBox="0 0 70 46" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M62 4C52 26 33 38 8 40"/><path d="M17 31 7 40l11 5"/>
-            </svg></p>
-        </div>
-        <div className="sample-row">
-          {samples.map((item, index) =>
-            <Sample key={item.title} item={item} index={index} sound={sound} setSound={setSound} open={open} />)}
-        </div>
-        <div className="top-posts" data-reveal>
+      {(samples.length > 0 || mostViewed.length > 0) && <div className="samples">
+        {samples.length > 0 && <>
+          <div className="samples-head">
+            <h3>{brand.selectedHeading}</h3>
+            {noteAtHeading && <p className="scribble most">{notes.most}
+              <svg viewBox="0 0 70 46" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M62 4C52 26 33 38 8 40"/><path d="M17 31 7 40l11 5"/>
+              </svg></p>}
+          </div>
+          <div className="sample-row">
+            {samples.map((item, index) =>
+              <Sample key={item.id} item={item} index={index} sound={sound} setSound={setSound} open={open}
+                note={!noteAtHeading && item.id === notes.mostId ? notes.most : ''} />)}
+          </div>
+        </>}
+        {mostViewed.length > 0 && <div className="top-posts" data-reveal>
           <div className="list-head">
-            <h4>More of my most viewed</h4>
-            <p className="scribble" aria-hidden="true">tap any to watch</p>
+            <h4>{brand.topHeading}</h4>
+            {notes.watch && <p className="scribble" aria-hidden="true">{notes.watch}</p>}
           </div>
           <ol>
-            {topPosts.map(post => <li key={post.url}>
+            {mostViewed.map(post => <li key={post.id}>
               {post.video
-                ? <button type="button" onClick={() => open(post.video)}>
-                    <b>{post.views}</b><span>{post.title}<small>{post.where}</small></span><i className="watch"><Play /></i>
+                ? <button type="button" onClick={() => open(post.id)}>
+                    <b>{formatViews(post.views)}</b><span>{post.title}<small>{post.platform}</small></span><i className="watch"><Play /></i>
                   </button>
-                : <a href={post.url} target="_blank" rel="noopener noreferrer">
-                    <b>{post.views}</b><span>{post.title}<small>{post.where}</small></span><Arrow />
-                  </a>}
+                : <ExternalLink href={post.url}>
+                    <b>{formatViews(post.views)}</b><span>{post.title}<small>{post.platform}</small></span><Arrow />
+                  </ExternalLink>}
             </li>)}
           </ol>
-        </div>
-      </div>
+        </div>}
+      </div>}
     </div>
-    <Inquiry dialog={dialog} selected={selected ?? 0} setSelected={setSelected} />
-    {watching !== null && <Viewer feed={feed} start={watching} onClose={stop} />}
+    {!preview && <Inquiry dialog={dialog} services={services} selected={selected ?? services[0].id} setSelected={setSelected} />}
+    {start >= 0 && <Viewer key={feed.map(item => item.id).join('/')} feed={feed} start={start} notes={notes} onClose={stop} />}
   </section>
 }

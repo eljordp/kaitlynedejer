@@ -11,8 +11,8 @@ export default async function site(req, res) {
     const { settings } = await readSettings()
     if (!settings) return sendJson(res, 200, { settings: null })
     // /api/classes merges public events with the live schedule, excluding hidden classes.
-    const { intro, bio, socials, shops } = settings
-    return sendJson(res, 200, { settings: { intro, bio, socials, shops } })
+    const { intro, bio, socials, shops, content } = settings
+    return sendJson(res, 200, { settings: { intro, bio, socials, shops, content } })
   } catch {
     return sendJson(res, 503, { error: 'Website content is temporarily unavailable.' })
   }
