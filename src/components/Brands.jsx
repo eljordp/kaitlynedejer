@@ -1,8 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { composeBrief } from '../inquiry'
-import { Arrow } from './Icons'
+import { Arrow, Play } from './Icons'
 import Clip from './Clip'
+import Viewer from './Viewer'
+import { watch } from '../player'
+import { useCountUp } from '../motion'
+import { parseCount } from '../numbers'
 import { services, samples, stats, topPosts } from '../content'
+
+// Every post with a clip, biggest first: what the full-screen viewer swipes through.
+const feed = [...samples, ...topPosts.map(post => ({ ...post, label: post.where, image: post.video }))]
+  .filter(post => post.video)
+  .sort((a, b) => parseCount(b.views).total - parseCount(a.views).total)
 
 function Inquiry({ dialog, selected, setSelected }) {
   const [copied, setCopied] = useState('')
@@ -80,13 +89,14 @@ function Inquiry({ dialog, selected, setSelected }) {
   </dialog>
 }
 
-function Sample({ item, index, sound, setSound }) {
+function Sample({ item, index, sound, setSound, open }) {
   const poster = '/img/' + item.image + '.jpg'
   return <figure data-reveal style={{ '--d': (index % 3) * 0.09 + 's' }}>
     {item.views && <span className="views">{item.views} views</span>}
     {item.video
       ? <Clip src={'/video/' + item.video + '.mp4'} poster={poster} label={item.title + ', ' + item.label}
-          sound={sound === index} onSound={item.sound === false ? null : on => setSound(on ? index : null)} />
+          sound={sound === index} onSound={item.sound === false ? null : on => setSound(on ? index : null)}
+          onOpen={() => open(item.video)} />
       : <a className="clip" href={item.url} target="_blank" rel="noopener noreferrer" tabIndex={-1} aria-hidden="true">
           <img src={poster} alt="" loading="lazy" />
         </a>}
@@ -99,10 +109,15 @@ function Sample({ item, index, sound, setSound }) {
   </figure>
 }
 
+function Count({ value }) {
+  const [ref, shown] = useCountUp(value)
+  return <dd ref={ref}><span className="final">{value}</span><span className="running" aria-hidden="true">{shown}</span></dd>
+}
+
 function Stats() {
   if (!stats.items.length) return null
   return <div className="stats" data-reveal>
-    <dl>{stats.items.map(([value, label]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    <dl>{stats.items.map(([value, label]) => <div key={label}><dt>{label}</dt><Count value={value} /></div>)}</dl>
     <small>{stats.checked}</small>
   </div>
 }
@@ -110,7 +125,15 @@ function Stats() {
 export default function Brands() {
   const [selected, setSelected] = useState(0)
   const [sound, setSound] = useState(null)
+  const [watching, setWatching] = useState(null)
   const dialog = useRef(null)
+  const stop = useCallback(() => setWatching(null), [])
+  function open(video) {
+    const index = feed.findIndex(post => post.video === video)
+    setSound(null)
+    watch(feed[index])
+    setWatching(index)
+  }
   return <section className="brands" id="brands" aria-labelledby="brands-title">
     <div className="frame brand-layout">
       <div className="services" data-reveal>
@@ -132,23 +155,37 @@ export default function Brands() {
         <a className="direct" href={'mailto:' + services[selected ?? 0].email}>{services[selected ?? 0].email}</a>
       </div>
       <div className="samples">
-        <h3>Selected work</h3>
+        <div className="samples-head">
+          <h3>Selected work</h3>
+          <p className="scribble most" aria-hidden="true">my most viewed ever!
+            <svg viewBox="0 0 70 46" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M62 4C52 26 33 38 8 40"/><path d="M17 31 7 40l11 5"/>
+            </svg></p>
+        </div>
         <div className="sample-row">
           {samples.map((item, index) =>
-            <Sample key={item.title} item={item} index={index} sound={sound} setSound={setSound} />)}
+            <Sample key={item.title} item={item} index={index} sound={sound} setSound={setSound} open={open} />)}
         </div>
         <div className="top-posts" data-reveal>
-          <h4>More of my most viewed</h4>
+          <div className="list-head">
+            <h4>More of my most viewed</h4>
+            <p className="scribble" aria-hidden="true">tap any to watch</p>
+          </div>
           <ol>
             {topPosts.map(post => <li key={post.url}>
-              <a href={post.url} target="_blank" rel="noopener noreferrer">
-                <b>{post.views}</b><span>{post.title}<small>{post.where}</small></span><Arrow />
-              </a>
+              {post.video
+                ? <button type="button" onClick={() => open(post.video)}>
+                    <b>{post.views}</b><span>{post.title}<small>{post.where}</small></span><i className="watch"><Play /></i>
+                  </button>
+                : <a href={post.url} target="_blank" rel="noopener noreferrer">
+                    <b>{post.views}</b><span>{post.title}<small>{post.where}</small></span><Arrow />
+                  </a>}
             </li>)}
           </ol>
         </div>
       </div>
     </div>
     <Inquiry dialog={dialog} selected={selected ?? 0} setSelected={setSelected} />
+    {watching !== null && <Viewer feed={feed} start={watching} onClose={stop} />}
   </section>
 }

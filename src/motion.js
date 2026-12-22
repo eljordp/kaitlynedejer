@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { countAt } from './numbers'
 
 const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -41,7 +42,8 @@ export function useClip(sound, onLeave) {
     // even if a sound tap started it while it was only partly in view.
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting && entry.intersectionRatio >= 0.38) {
-        if (!still()) clip.play().catch(() => setPaused(true))
+        // Page clips stay paused while the full-screen viewer is open.
+        if (!still() && !document.querySelector('dialog.viewer[open]')) clip.play().catch(() => setPaused(true))
       } else {
         clip.pause()
         leave.current?.() // sound goes off once the clip is scrolled away
@@ -61,4 +63,30 @@ export function useClip(sound, onLeave) {
     onPause: () => setPaused(true),
   }
   return { video, paused, events }
+}
+
+// A number that counts up from zero the first time it scrolls into view.
+export function useCountUp(text) {
+  const ref = useRef(null)
+  const [shown, setShown] = useState(() =>
+    typeof window !== 'undefined' && 'IntersectionObserver' in window && !still() ? countAt(text, 0) : text)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || still() || !('IntersectionObserver' in window)) return
+    let frame = 0
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      observer.disconnect()
+      const begin = performance.now()
+      const step = now => {
+        const progress = Math.min(1, (now - begin) / 1600)
+        setShown(countAt(text, progress))
+        if (progress < 1) frame = requestAnimationFrame(step)
+      }
+      frame = requestAnimationFrame(step)
+    }, { threshold: 0.6 })
+    observer.observe(el)
+    return () => { observer.disconnect(); cancelAnimationFrame(frame) }
+  }, [text])
+  return [ref, shown]
 }

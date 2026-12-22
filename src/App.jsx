@@ -48,27 +48,45 @@ function Socials({ labels = false }) {
 const photos = [
   ['kaitlyn-sculpt', 'Kaitlyn holding her rolled-up yoga mat', 'studio days'],
   ['gallery-1', 'Kaitlyn in pink by the Golden Gate Bridge', 'my city'],
+  ['sculpt-headset', 'Kaitlyn teaching class with a headset mic', 'teaching mode'],
   ['gallery-3', 'Kaitlyn in a pink shirt and sunglasses', 'off duty'],
+  ['gallery-2', 'Kaitlyn in a red sweatshirt with a green drink', 'weekend fit'],
   ['gallery-7', 'Kaitlyn at a sidewalk café', 'matcha break'],
 ]
 
+// A stack of instant photos: tap the top one (or the big photo) and it becomes the big photo.
 function Portraits() {
   const [index, setIndex] = useState(0)
-  const next = (index + 1) % photos.length
-  const [file, alt] = photos[index]
-  const [small, , caption] = photos[next]
+  const [tossing, setTossing] = useState(false)
+  const [tapped, setTapped] = useState(false)
+  const at = step => photos[(index + step) % photos.length]
+  const [file, alt] = at(0)
+  const [small, , caption] = at(1)
+  function next() {
+    if (tossing) return
+    setTapped(true)
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return setIndex((index + 1) % photos.length)
+    setTossing(true)
+    setTimeout(() => { setIndex(i => (i + 1) % photos.length); setTossing(false) }, 340)
+  }
   return <div className="portraits">
-    <div className="main-photo" aria-live="polite">
+    <button type="button" className="main-photo" aria-live="polite" aria-label={alt + '. Next photo'} onClick={next}>
       <img key={file} src={'/img/' + file + '.jpg'} alt={alt} fetchPriority="high" />
-    </div>
+    </button>
     <svg className="rays" viewBox="0 0 80 80" aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round">
       <path d="M57 42Q47 17 48 4M38 52Q19 29 10 28M30 71Q17 66 3 67" strokeWidth="5.5"/>
     </svg>
-    <button className="instant" aria-label={'Next photo, ' + caption} title="Next photo"
-      onClick={() => setIndex(next)}>
-      <img key={small} src={'/img/' + small + '.jpg'} alt="" />
+    <div className="stack" aria-hidden="true">
+      {[3, 2].map(step => <span key={at(step)[0]} className={'behind b' + step}><img src={'/img/' + at(step)[0] + '.jpg'} alt="" loading="lazy" /></span>)}
+    </div>
+    <button key={small} className={'instant' + (tossing ? ' toss' : '')} aria-label={'Next photo, ' + caption} title="Next photo" onClick={next}>
+      <img src={'/img/' + small + '.jpg'} alt="" />
       <span>{caption} <Arrow dir="right" /></span>
     </button>
+    {!tapped && <p className="scribble tap-hint" aria-hidden="true">tap me!
+      <svg viewBox="0 0 60 40" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 30C17 36 37 33 52 14"/><path d="M41 15l11-2 1 11"/>
+      </svg></p>}
   </div>
 }
 

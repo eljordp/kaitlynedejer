@@ -58,17 +58,17 @@ export const samples = [
   { title: 'Kipling', label: 'Brand partner TikTok', views: '3.6M', image: 'kipling', video: 'kipling', url: 'https://www.tiktok.com/@kaitlynedejer/video/7387438079700716846' },
   { title: 'FLRT', label: 'Sponsored TikTok, before Sculpt', views: '1.9M', image: 'flrt', video: 'flrt', url: 'https://www.tiktok.com/@kaitlynedejer/video/7668743614389964045' },
 ]
-// More of her most viewed posts, as a ranked list of links. Views as shown on each post, read December 21, 2026.
+// More of her most viewed posts, as a ranked list. Rows with a video open the full-screen viewer; the rest link out. Views as shown on each post, read December 21, 2026.
 export const topPosts = [
-  { views: '4.6M', title: 'Christmas decor shopping at JCPenney', where: 'TikTok', url: 'https://www.tiktok.com/@kaitlynedejer/video/7441311661681593630' },
-  { views: '3.9M', title: 'Team sweet or sour at Dutch Bros', where: 'TikTok', url: 'https://www.tiktok.com/@kaitlynedejer/video/7491373951965252910' },
-  { views: '3.3M', title: 'Apartment upgrades with Wayfair', where: 'TikTok', url: 'https://www.tiktok.com/@kaitlynedejer/video/7533344764452769038' },
-  { views: '3.2M', title: 'Fresh socks with Hanes', where: 'TikTok', url: 'https://www.tiktok.com/@kaitlynedejer/video/7609003872744410381' },
-  { views: '2.5M', title: 'Selling my closet on Poshmark', where: 'TikTok', url: 'https://www.tiktok.com/@kaitlynedejer/video/7352955866682903854' },
-  { views: '1.4M', title: 'My to-go drawer with Theraflu', where: 'TikTok', url: 'https://www.tiktok.com/@kaitlynedejer/video/7548526978341621006' },
-  { views: '485K', title: 'Pottery Barn Dorm makeover', where: 'TikTok', url: 'https://www.tiktok.com/@kaitlynedejer/video/7340707118527499566' },
+  { views: '4.6M', title: 'Christmas decor shopping at JCPenney', video: 'jcpenney', where: 'TikTok', url: 'https://www.tiktok.com/@kaitlynedejer/video/7441311661681593630' },
+  { views: '3.9M', title: 'Team sweet or sour at Dutch Bros', video: 'dutch-bros', where: 'TikTok', url: 'https://www.tiktok.com/@kaitlynedejer/video/7491373951965252910' },
+  { views: '3.3M', title: 'Apartment upgrades with Wayfair', video: 'wayfair', where: 'TikTok', url: 'https://www.tiktok.com/@kaitlynedejer/video/7533344764452769038' },
+  { views: '3.2M', title: 'Fresh socks with Hanes', video: 'hanes-socks', where: 'TikTok', url: 'https://www.tiktok.com/@kaitlynedejer/video/7609003872744410381' },
+  { views: '2.5M', title: 'Selling my closet on Poshmark', video: 'poshmark', where: 'TikTok', url: 'https://www.tiktok.com/@kaitlynedejer/video/7352955866682903854' },
+  { views: '1.4M', title: 'My to-go drawer with Theraflu', video: 'theraflu', where: 'TikTok', url: 'https://www.tiktok.com/@kaitlynedejer/video/7548526978341621006' },
+  { views: '485K', title: 'Pottery Barn Dorm makeover', video: 'pottery-barn', where: 'TikTok', url: 'https://www.tiktok.com/@kaitlynedejer/video/7340707118527499566' },
   { views: '366K', title: 'Girls’ trip to Tahoe', where: 'Instagram', url: 'https://www.instagram.com/reel/DgncqJoh_XW/' },
-  { views: '189K', title: 'VICI outlet try-on', where: 'Instagram', url: 'https://www.instagram.com/reel/DfIokZiyQv6/' },
+  { views: '189K', title: 'VICI outlet try-on', video: 'vici', where: 'Instagram', url: 'https://www.instagram.com/reel/DfIokZiyQv6/' },
   { views: '183K', title: 'Photo booth date at Photomatica', where: 'Instagram', url: 'https://www.instagram.com/reel/Dd70HK-S9eR/' },
 ]
 // Brands from her posts (ads and tags) and her USF interview. Shown in the moving band under the cover.
