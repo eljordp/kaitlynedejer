@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Arrow, Calendar, Heart, Pin, SocialIcon } from './components/Icons'
 import Classes from './components/Classes'
 import Brands from './components/Brands'
-import { inbox, links, shops, socials } from './content'
+import { brands, inbox, links, shops, socials } from './content'
+import { useReveal } from './motion'
 
 const sections = [
   ['Classes', '#sculpt'], ['Brand work', '#brands'], ['About', '#about'], ['Shop', '#shop'],
@@ -87,10 +88,13 @@ function Hero() {
       <Portraits />
     </section>
     <div className="partners">
-      <div className="frame">
+      <div className="frame" data-reveal>
         <span>Past partners</span>
         <div className="wordmarks">
-          <span>Nike</span><span>lululemon</span><span>SKIMS</span><span>Pottery Barn</span><span>KEURIG</span>
+          <div className="track">
+            {brands.map(name => <span key={name}>{name}</span>)}
+            {brands.map(name => <span key={name + '2'} aria-hidden="true">{name}</span>)}
+          </div>
         </div>
       </div>
     </div>
@@ -99,11 +103,11 @@ function Hero() {
 
 function About() {
   return <section id="about" className="frame about" aria-labelledby="about-title">
-    <figure>
+    <figure data-reveal>
       <img loading="lazy" src="/img/gallery-5.jpg" alt="Kaitlyn on a neighborhood street in San Francisco" />
       <img loading="lazy" src="/img/gallery-8.jpg" alt="Morning matcha at home" />
     </figure>
-    <div>
+    <div data-reveal style={{ '--d': '.12s' }}>
       <h2 id="about-title">Hi, I’m KK.<Heart /></h2>
       <p>I grew up in the Bay Area and started sharing outfits online in 2020. These days, you’ll find me teaching a heated Sculpt class in Vallejo or filming in San Francisco, usually with a matcha in hand.</p>
       <p>I also run Kaitlyn Edejer Collective, where I help brands plan their social content and create videos and photos for their own channels.</p>
@@ -116,22 +120,20 @@ function Footer() {
   return <footer id="links">
     <div className="frame">
       <div className="directory">
-        <div id="contact">
+        <div id="contact" data-reveal>
           <h2>Get in touch</h2>
           <div className="link-list">
-            <a href="#sculpt">Book a class <Arrow /></a>
             <a href={links.events} target="_blank" rel="noopener noreferrer">Private events <Arrow /></a>
-            <a href="#brands">Brand inquiries <Arrow /></a>
             <a href={links.sculptIG} target="_blank" rel="noopener noreferrer">Sculpt Instagram <Arrow /></a>
             <a href={links.sculptTT} target="_blank" rel="noopener noreferrer">Sculpt TikTok <Arrow /></a>
             <a href={'mailto:' + inbox}>{inbox}<Arrow /></a>
           </div>
         </div>
-        <div>
+        <div data-reveal style={{ '--d': '.08s' }}>
           <h2>Find me</h2>
           <Socials labels />
         </div>
-        <div id="shop">
+        <div id="shop" data-reveal style={{ '--d': '.16s' }}>
           <h2>Shop my picks</h2>
           <div className="link-list">
             {shops.map(([name, url]) => <a key={name} href={url} rel="noopener noreferrer sponsored" target="_blank">{name}<Arrow /></a>)}
@@ -147,6 +149,7 @@ function Footer() {
 }
 
 export default function App() {
+  useReveal()
   useEffect(() => {
     const target = document.getElementById(window.location.hash.slice(1))
     target?.scrollIntoView({ behavior: 'instant' })

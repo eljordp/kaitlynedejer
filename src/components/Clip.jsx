@@ -1,0 +1,17 @@
+import { useClip } from '../motion'
+import { Play, Sound } from './Icons'
+
+// One clip: silent loop while on screen, tap the button for sound.
+// If the phone blocks autoplay (low power mode, reduced motion), a play button shows instead.
+export default function Clip({ src, poster, label, sound, onSound, className = '' }) {
+  const { video, paused, events } = useClip(sound, () => { if (sound) onSound?.(false) })
+  return <div className={'clip ' + className}>
+    <video ref={video} src={src} poster={poster} loop playsInline muted preload="metadata"
+      aria-label={label} {...events} />
+    {paused && <button type="button" className="clip-play" aria-label={'Play ' + label}
+      onClick={() => video.current.play().catch(() => {})}><Play /></button>}
+    {onSound && <button type="button" className="clip-sound" aria-pressed={sound}
+      aria-label={(sound ? 'Mute ' : 'Turn on sound: ') + label}
+      onClick={() => onSound(!sound)}><Sound on={sound} /></button>}
+  </div>
+}

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Arrow, Pin } from './Icons'
-import { links } from '../content'
+import { eventMedia, links, sculptMedia } from '../content'
+import Clip from './Clip'
+import { useClip } from '../motion'
 
 const pacific = { timeZone: 'America/Los_Angeles' }
 const date = new Intl.DateTimeFormat('en-US', { ...pacific, weekday: 'short', day: 'numeric', month: 'short' })
@@ -79,21 +81,34 @@ function Schedule() {
   </div>
 }
 
+// A small silent loop with no buttons, for inside a link.
+function Loop({ media }) {
+  const { video, events } = useClip(false)
+  return <video ref={video} className="event-clip" src={"/video/" + media.video + '.mp4'}
+    poster={"/img/" + media.image + '.jpg'} loop playsInline muted preload="metadata" aria-hidden="true" {...events} />
+}
+
 export default function Classes() {
+  const [sound, setSound] = useState(false)
+  const poster = '/img/' + sculptMedia.image + '.jpg'
   return <section id="sculpt" aria-labelledby="classes-title" className="class-section frame">
-    <div className="class-text">
+    <div className="class-text" data-reveal>
       <h2 id="classes-title">Sculpt with me</h2>
-      <p>Yoga Sculpt mixes yoga poses and strength training in a heated room. You’ll find me on The Mat’s schedule as <strong>KK Edejer</strong>.</p>
+      <p>I took my first Yoga Sculpt class as a student and never stopped going. Now I teach it: yoga poses and strength training in a heated room. You’ll find me on The Mat’s schedule as <strong>KK Edejer</strong>.</p>
       <a className="studio" href={links.directions} target="_blank" rel="noopener noreferrer"><Pin/> The Mat · 8332 Bennington Ct, Vallejo, CA <Arrow /></a>
       <Schedule />
     </div>
-    <a className="event" href={links.events} target="_blank" rel="noopener noreferrer">
+    <a className="event" data-reveal href={links.events} target="_blank" rel="noopener noreferrer">
+      <Loop media={eventMedia} />
       <span>Private Sculpt classes</span>
-      <span>Bring me to your retreat, group workout or brand event.</span>
+      <span>Customizable to your event, and perfect for groups, celebrations and wellness events. I’ve hosted Sculpt at Six Flags Discovery Kingdom and a Sip &amp; Sculpt in St. Helena.</span>
       <span>Request a date <Arrow /></span>
     </a>
-    <div className="class-image">
-      <img loading="lazy" src="/img/sculpt-weights.jpg" alt="Kaitlyn holding pink hand weights before Sculpt" />
+    <div className="class-image" data-reveal>
+      {sculptMedia.video
+        ? <Clip src={'/video/' + sculptMedia.video + '.mp4'} poster={poster} label={sculptMedia.alt}
+            sound={sound} onSound={setSound} />
+        : <img loading="lazy" src={poster} alt={sculptMedia.alt} />}
       <a href={links.sculptIG} target="_blank" rel="noopener noreferrer">@sculptwithkaitlyn <Arrow /></a>
     </div>
   </section>

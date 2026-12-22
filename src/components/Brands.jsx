@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { composeBrief } from '../inquiry'
 import { Arrow } from './Icons'
-import { services, samples } from '../content'
+import Clip from './Clip'
+import { services, samples, stats, topPosts } from '../content'
 
 function Inquiry({ dialog, selected, setSelected }) {
   const [copied, setCopied] = useState('')
@@ -79,13 +80,42 @@ function Inquiry({ dialog, selected, setSelected }) {
   </dialog>
 }
 
+function Sample({ item, index, sound, setSound }) {
+  const poster = '/img/' + item.image + '.jpg'
+  return <figure data-reveal style={{ '--d': (index % 3) * 0.09 + 's' }}>
+    {item.views && <span className="views">{item.views} views</span>}
+    {item.video
+      ? <Clip src={'/video/' + item.video + '.mp4'} poster={poster} label={item.title + ', ' + item.label}
+          sound={sound === index} onSound={item.sound === false ? null : on => setSound(on ? index : null)} />
+      : <a className="clip" href={item.url} target="_blank" rel="noopener noreferrer" tabIndex={-1} aria-hidden="true">
+          <img src={poster} alt="" loading="lazy" />
+        </a>}
+    <figcaption>
+      {item.url
+        ? <a href={item.url} target="_blank" rel="noopener noreferrer"><b>{item.title}<Arrow /></b></a>
+        : <b>{item.title}</b>}
+      <small>{item.label}</small>
+    </figcaption>
+  </figure>
+}
+
+function Stats() {
+  if (!stats.items.length) return null
+  return <div className="stats" data-reveal>
+    <dl>{stats.items.map(([value, label]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    <small>{stats.checked}</small>
+  </div>
+}
+
 export default function Brands() {
   const [selected, setSelected] = useState(0)
+  const [sound, setSound] = useState(null)
   const dialog = useRef(null)
   return <section className="brands" id="brands" aria-labelledby="brands-title">
     <div className="frame brand-layout">
-      <div className="services">
+      <div className="services" data-reveal>
         <h2 id="brands-title">Work with me</h2>
+        <Stats />
         <ul>
           {services.map(({title, text}, i) => <li key={title}>
             <button type="button" aria-expanded={i === selected} aria-controls={'service-' + i}
@@ -104,11 +134,18 @@ export default function Brands() {
       <div className="samples">
         <h3>Selected work</h3>
         <div className="sample-row">
-          {samples.map(([title, label, image, url]) =>
-            <a key={title} href={url} target="_blank" rel="noopener noreferrer">
-              <div><img src={'/img/' + image + '.jpg'} alt="" loading="lazy" /></div>
-              <b>{title}<Arrow /></b><small>{label}</small>
-            </a>)}
+          {samples.map((item, index) =>
+            <Sample key={item.title} item={item} index={index} sound={sound} setSound={setSound} />)}
+        </div>
+        <div className="top-posts" data-reveal>
+          <h4>More of my most viewed</h4>
+          <ol>
+            {topPosts.map(post => <li key={post.url}>
+              <a href={post.url} target="_blank" rel="noopener noreferrer">
+                <b>{post.views}</b><span>{post.title}<small>{post.where}</small></span><Arrow />
+              </a>
+            </li>)}
+          </ol>
         </div>
       </div>
     </div>
