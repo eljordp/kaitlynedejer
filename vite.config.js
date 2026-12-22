@@ -1,4 +1,5 @@
 import { env } from 'node:process'
+import { profileTimeoutMs } from './src/site-profile.js'
 import { isRehearsal } from './server/editor-mode.js'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -41,7 +42,7 @@ export default defineConfig({
           tag: 'script', injectTo: 'head-prepend',
           children: `if (location.pathname === '/' && window === window.top) {
             window.kaitlynProfile = fetch('/api/site', {
-              cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8500)
+              credentials: 'omit', signal: AbortSignal.timeout(${profileTimeoutMs})
             }).catch(() => null)
           }`,
         }]

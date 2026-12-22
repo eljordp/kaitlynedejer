@@ -22,11 +22,18 @@ export function publicProfile(settings) {
   }
 }
 
+// Start the clock with the HTML request for settings, not after JS loads.
+// Settle once so a late response cannot replace photos as someone is booking.
+export const profileTimeoutMs = 1800
+
 export async function loadProfile(started) {
-  const response = await (started ?? fetch('/api/site', {
-    cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8500),
-  }))
-  if (!response?.ok) throw new Error('Content unavailable')
-  const { settings } = await response.json()
-  return publicProfile(settings)
+  try {
+    const response = await (started ?? fetch('/api/site', {
+      credentials: 'omit', signal: AbortSignal.timeout(profileTimeoutMs),
+    }))
+    if (response?.ok) return publicProfile((await response.json()).settings)
+  } catch {
+    // Network, timeout and invalid payloads all use the bundled website.
+  }
+  return publicProfile(null)
 }

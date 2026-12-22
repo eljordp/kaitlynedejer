@@ -45,7 +45,15 @@ async function call(method = 'GET', body, headers = {}, handler = manage) {
     end(value) { this.body = JSON.parse(value) },
   }
   await handler(req, res)
-  assert.match(res.headers.get('Cache-Control'), /no-store/)
+  if (handler === site && res.statusCode === 200 && res.body.settings) {
+    assert.equal(res.headers.get('Cache-Control'), 'public, max-age=0')
+    assert.equal(res.headers.get('Vercel-CDN-Cache-Control'),
+      'public, s-maxage=60, stale-while-revalidate=86400, stale-if-error=604800')
+    assert.equal(res.headers.has('Set-Cookie'), false)
+  } else {
+    assert.equal(res.headers.get('Cache-Control'), 'private, no-store')
+    assert.equal(res.headers.has('Vercel-CDN-Cache-Control'), false)
+  }
   if (res.statusCode >= 400) assert.deepEqual(Object.keys(res.body), ['error'])
   return res
 }

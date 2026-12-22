@@ -3,7 +3,7 @@ import test from 'node:test'
 import { setImmediate } from 'node:timers/promises'
 import { shops, socials } from '../src/content.js'
 import { defaultSettings } from '../src/site-defaults.js'
-import { publicProfile } from '../src/site-profile.js'
+import { loadProfile, profileTimeoutMs, publicProfile } from '../src/site-profile.js'
 import { refreshDelay, visibleClasses, watchSchedule } from '../src/site-schedule.js'
 
 test('the bundled profile preserves existing link labels, order and destinations', () => {
@@ -26,6 +26,29 @@ test('profile updates handle new labels, hidden sections and invalid fields inde
     socials: [null],
   })
   assert.deepEqual(invalid, { ...publicProfile(null), bio: update.bio })
+})
+
+test('slow, unavailable or invalid public settings still render the bundled site', async () => {
+  for (const result of [
+    null, new Response('', { status: 503 }), new Response('invalid JSON'),
+    Response.json({ settings: { intro: 'incomplete', content: {} } }),
+  ]) assert.deepEqual(await loadProfile(Promise.resolve(result)), publicProfile(null))
+  assert.deepEqual(await loadProfile(Promise.reject(new TypeError('Offline'))), publicProfile(null))
+  assert.deepEqual(await loadProfile(Promise.reject(new DOMException('Timed out', 'TimeoutError'))), publicProfile(null))
+})
+
+test('a normal public read permits the CDN, omits credentials and has a short deadline', async t => {
+  const settings = { ...defaultSettings, intro: 'Latest version' }
+  const timeout = t.mock.method(AbortSignal, 'timeout', () => new AbortController().signal)
+  const request = t.mock.method(globalThis, 'fetch', async () => Response.json({ settings }))
+  assert.deepEqual(await loadProfile(), publicProfile(settings))
+  assert.deepEqual(timeout.mock.calls[0].arguments, [profileTimeoutMs])
+  assert.ok(profileTimeoutMs > 0 && profileTimeoutMs <= 2000)
+  const [path, opts] = request.mock.calls[0].arguments
+  assert.equal(path, '/api/site')
+  assert.equal(opts.credentials, 'omit')
+  assert.equal(opts.cache, undefined)
+  assert.ok(opts.signal instanceof AbortSignal)
 })
 
 const now = Date.parse('2027-01-01T12:00:00Z')
