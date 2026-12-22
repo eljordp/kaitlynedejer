@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Arrow, Pin } from './Icons'
+import { Arrow, Calendar, Pin } from './Icons'
 import { eventMedia, links, sculptMedia, studios } from '../content'
 import Clip from './Clip'
 import { useClip } from '../motion'
@@ -38,16 +38,28 @@ function ClassRow({ item }) {
   </li>
 }
 
+// The list starts with the next eight; the button shows the rest.
+const preview = 8
+
 function Schedule() {
-  const [classes, setClasses] = useState(null)
-  useEffect(() => watchSchedule(setClasses), [])
+  const [{ classes, missing }, setSchedule] = useState({ classes: null, missing: [] })
+  const [showAll, setShowAll] = useState(false)
+  useEffect(() => watchSchedule((classes, missing = []) => setSchedule({ classes, missing })), [])
+  const shown = classes && !showAll ? classes.slice(0, preview) : classes
 
   return <div className="schedule">
     <div className="schedule-head"><h3>Upcoming classes</h3><span>Pacific time</span></div>
     <div className="listings" aria-live="polite" aria-busy={classes === null}>
       {classes === null ? <p className="status">Checking the studio schedules…</p>
-        : classes.length ? <ul>{classes.map(item => <ClassRow key={item.id} item={item} />)}</ul>
+        : classes.length ? <>
+          <ul>{shown.map(item => <ClassRow key={item.id} item={item} />)}</ul>
+          {classes.length > preview && <button type="button" className="more-dates" aria-expanded={showAll}
+            onClick={() => setShowAll(open => !open)}>{showAll ? 'Show fewer dates' : 'Show all ' + classes.length + ' dates'}</button>}
+        </>
         : <p className="status">Look for <strong>KK Edejer</strong> on The Mat’s schedule and <strong>Kaitlyn Edejer</strong> on The Pink Room’s for the latest dates.</p>}
+      {classes !== null && missing.map(key => studios[key] && <p className="status" key={key}>
+        {studios[key].name}’s classes didn’t load just now. <a href={studios[key].site} target="_blank" rel="noopener noreferrer">See {studios[key].name}’s calendar <Arrow /></a>
+      </p>)}
     </div>
     <div className="schedule-links">
       <span className="studio-links">
@@ -75,10 +87,11 @@ export default function Classes() {
   return <section id="sculpt" aria-labelledby="classes-title" className="class-section frame">
     <div className="class-text" data-reveal>
       <h2 id="classes-title">Sculpt with me</h2>
-      <p>From taking to teaching! My classes bring sweaty movement you’ll love, feel-good energy &amp; a little healing. Find me at The Mat in Vallejo (as <strong>KK Edejer</strong>) and The Pink Room in Vacaville.</p>
+      <p>From taking to teaching! My Yoga Sculpt classes bring sweaty movement you’ll love, feel-good energy &amp; a little healing. Find me at The Mat in Vallejo as <strong>KK Edejer</strong> and at The Pink Room in Vacaville. For a slower pace, I also teach Restorative Yoga at The Pink Room.</p>
       <div className="studios">
         <a className="studio" href={links.directions} target="_blank" rel="noopener noreferrer"><Pin/> The Mat · 8332 Bennington Ct, Vallejo, CA <Arrow /></a>
         <a className="studio" href={links.pinkDirections} target="_blank" rel="noopener noreferrer"><Pin/> The Pink Room · 104 Browns Valley Pkwy, Vacaville, CA <Arrow /></a>
+        <a className="studio" href={links.events} target="_blank" rel="noopener noreferrer"><Calendar/> Private class? Request a date <Arrow /></a>
       </div>
       <Schedule />
     </div>

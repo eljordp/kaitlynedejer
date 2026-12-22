@@ -115,6 +115,8 @@ h1 .heart path {animation-delay:.3s}
 .studios .studio {margin:0}
 .studio-links {grid-area:1/1;z-index:1;display:flex;flex-wrap:wrap;gap:0 22px}
 .studio-links a {padding:10px 0}
+.more-dates {display:block;padding:14px 0 6px;font:inherit;font-size:15px;font-weight:600;color:var(--wine);background:none;border:0;cursor:pointer}
+.listings .status a {color:var(--wine);font-weight:600;white-space:nowrap}
 .schedule-head,.session,.schedule-links,.event,.event span:last-of-type {display:flex;align-items:center;justify-content:space-between}
 .schedule-head {border-bottom:1px solid var(--wine);padding-bottom:13px}
 .schedule-head span,.session small,small {display:block;color:var(--muted);font-size:14px;font-weight:440}
@@ -329,7 +331,7 @@ dialog.viewer :focus-visible {outline-color:#fff}
   .sample-row figure:hover img {scale:1.05}
   .session:hover {background:#fae6e562}
   .services li button:hover,.schedule-links a:hover,summary:hover {color:var(--red)}
-  .service-contacts a:hover,.studio:hover,.link-list a:hover {text-decoration:underline;text-underline-offset:4px}
+  .service-contacts a:hover,.studio:hover,.link-list a:hover,.more-dates:hover {text-decoration:underline;text-underline-offset:4px}
   .top-posts :is(a,button):hover span {color:var(--red)}
   .top-posts button:hover .watch {background:var(--red)}
 }

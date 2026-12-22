@@ -5,7 +5,7 @@ const studioDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Ang
 // so notes and hidden classes saved in the dashboard before the second studio was added still match.
 export const studios = {
   mat: { origin: 'https://thematwellness.marianatek.com', location: '48717', region: '48541', instructor: '6139' },
-  pink: { origin: 'https://thepinkstudios.marianatek.com', location: '48717', region: '48541', instructor: '6117', only: /sculpt/i },
+  pink: { origin: 'https://thepinkstudios.marianatek.com', location: '48717', region: '48541', instructor: '6117' },
 }
 
 function scheduleUrl(now, studio) {
@@ -35,7 +35,15 @@ function bookingStatus(status, bookingOpens, now) {
 
 const byStart = (a, b) => Date.parse(a.start) - Date.parse(b.start)
 
-export async function getClasses(now = new Date(), request = fetch, limit = 6, key = 'mat') {
+// Studios sometimes put the length in the name ("Restorative Yoga-60 MIN"). Drop it only when it
+// repeats the class's real length and a name is left; other numbers and hyphens stay.
+export function cleanName(name, minutes) {
+  const match = name.match(/^(.*?)\s*[-–—]?\s*(\d+)\s*min\.?\s*$/i)
+  if (!match || Number(match[2]) !== minutes || !match[1].trim()) return name.trim()
+  return match[1].replace(/[\s\-–—:|]+$/, '').trim() || name.trim()
+}
+
+export async function getClasses(now = new Date(), request = fetch, limit = 500, key = 'mat') {
   const studio = studios[key]
   const response = await request(scheduleUrl(now, studio), { signal: AbortSignal.timeout(5000) })
   if (!response.ok) throw new Error('Studio schedule request failed')
@@ -47,7 +55,6 @@ export async function getClasses(now = new Date(), request = fetch, limit = 6, k
   for (const item of results) {
     if (String(item?.location?.id) !== studio.location) continue
     if (!Array.isArray(item.instructors) || !item.instructors.some(person => String(person?.id) === studio.instructor)) continue
-    if (studio.only && !studio.only.test(item.class_type?.name ?? item.name)) continue
     if (item.is_cancelled || item.is_canceled || /cancel/i.test(item.status)) continue
 
     const start = item.start_datetime
@@ -60,7 +67,7 @@ export async function getClasses(now = new Date(), request = fetch, limit = 6, k
     classes.push({
       id: key === 'mat' ? String(item.id) : key + '-' + item.id,
       ...(key === 'mat' ? {} : { studio: key, classId: String(item.id) }),
-      name: item.name,
+      name: cleanName(item.name, minutes),
       start,
       minutes,
       status: bookingStatus(item.status, bookingOpens, now),
@@ -70,12 +77,18 @@ export async function getClasses(now = new Date(), request = fetch, limit = 6, k
   return classes.sort(byStart).slice(0, limit)
 }
 
-// Both studios together. One studio being down still shows the other's classes.
-export async function getAllClasses(now = new Date(), request = fetch, limit = 6) {
-  const results = await Promise.allSettled(Object.keys(studios).map(key => getClasses(now, request, limit, key)))
-  const found = results.filter(result => result.status === 'fulfilled')
-  if (!found.length) throw new Error('Studio schedules unavailable')
-  return found.flatMap(result => result.value).sort(byStart).slice(0, limit)
+// Both studios together, and which ones didn't load. One studio being down still shows the other's classes.
+export async function getStudioClasses(now = new Date(), request = fetch, limit = 500) {
+  const keys = Object.keys(studios)
+  const results = await Promise.allSettled(keys.map(key => getClasses(now, request, limit, key)))
+  const missing = keys.filter((_, i) => results[i].status === 'rejected')
+  if (missing.length === keys.length) throw new Error('Studio schedules unavailable')
+  const classes = results.flatMap(result => result.status === 'fulfilled' ? result.value : [])
+  return { classes: classes.sort(byStart).slice(0, limit), missing }
+}
+
+export async function getAllClasses(now = new Date(), request = fetch, limit = 500) {
+  return (await getStudioClasses(now, request, limit)).classes
 }
 
 export function publicClasses(studio, settings, now = Date.now()) {
@@ -92,5 +105,6 @@ export function publicClasses(studio, settings, now = Date.now()) {
     if (!(Date.parse(start) > now) || !isHttps(bookingUrl)) continue
     classes.push({ id, name, start, minutes, bookingUrl, location })
   }
-  return classes.sort(byStart).slice(0, 6)
+  // Every future class and event. The page shows the first eight and a button for the rest.
+  return classes.sort(byStart)
 }

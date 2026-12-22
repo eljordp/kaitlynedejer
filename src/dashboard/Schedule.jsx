@@ -77,11 +77,14 @@ export default function Schedule({ account, draft, update }) {
   }
 
   return <>
-    <Heading title="Classes & events">Your website shows the next six classes and events. All times are Pacific.</Heading>
+    <Heading title="Classes & events">Your website shows the next eight classes and events, with a button for the rest. All times are Pacific.</Heading>
     <section className="db-card">
       <div className="db-between">
         <h2>Studio classes</h2>
-        <a className="db-text" href={links.studio} target="_blank" rel="noopener noreferrer">Studio schedule <Arrow /></a>
+        <span>
+          <a className="db-text" href={links.studio} target="_blank" rel="noopener noreferrer">The Mat <Arrow /></a>{' '}
+          <a className="db-text" href={links.pinkRoom} target="_blank" rel="noopener noreferrer">The Pink Room <Arrow /></a>
+        </span>
       </div>
       <p>These classes update automatically. Hiding one here only changes your website.</p>
       {!account.studioAvailable ? <p className="db-empty">The studio schedule is unavailable. Refresh to try again.</p>

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { env } from 'node:process'
 import test from 'node:test'
 import handler from '../api/classes.js'
-import { getAllClasses, getClasses } from '../server/classes.js'
+import { cleanName, getAllClasses, getClasses } from '../server/classes.js'
 import { defaultSettings } from '../src/site-defaults.js'
 
 // Never use a developer's database when exercising the public handler.
@@ -65,7 +65,7 @@ test('returns the earliest six classes with studio booking statuses and opening 
       start_datetime: `2027-01-0${i + 3}T17:00:00Z`,
       booking_start_datetime: i === 3 ? booking : null,
     })).reverse()
-  const rows = await getClasses(now, async () => Response.json({ results }))
+  const rows = await getClasses(now, async () => Response.json({ results }), 6)
   assert.deepEqual(rows.map(row => row.id), ['1', '2', '3', '4', '5', '6'])
   assert.deepEqual(rows.map(row => row.status), [
     'waitlist', 'full', 'upcoming', 'upcoming', 'scheduled', 'scheduled',
@@ -117,11 +117,11 @@ function withSettings(t, settings, studio) {
   })
   t.mock.method(globalThis, 'fetch', async url => {
     if (url.origin === 'https://settings.test') return Response.json([{ settings, revision: 2 }])
-    return studio()
+    return studio(url)
   })
 }
 
-test('merges events before the six-class limit, applying only visible notes and preserving studio statuses', async t => {
+test('returns every visible class and event in time order, applying only visible notes and preserving studio statuses', async t => {
   const results = Array.from({ length: 8 }, (_, i) => ({
     ...sample, id: i + 1,
     status: i === 2 ? 'Waitlist' : null,
@@ -144,7 +144,7 @@ test('merges events before the six-class limit, applying only visible notes and 
   assert.equal(res.statusCode, 200)
   assert.match(res.headers.get('cache-control'), /s-maxage=60$/)
   assert.deepEqual(Object.keys(res.body), ['classes'])
-  assert.deepEqual(classes.map(item => item.id), [event.id, '3', '4', '5', '6', '7'])
+  assert.deepEqual(classes.map(item => item.id), [event.id, '3', '4', '5', '6', '7', '8'])
   assert.deepEqual(classes[0], event)
   assert.deepEqual(classes[1], {
     id: '3', name: 'Sculpt', start: results[2].start_datetime, minutes: 60,
@@ -157,7 +157,7 @@ test('shows manual events without caching an outage at the studio', async t => {
   withSettings(t, { ...defaultSettings, events: [event] }, () => new Response('', { status: 503 }))
   const res = await call()
   assert.equal(res.statusCode, 200)
-  assert.deepEqual(res.body, { classes: [event] })
+  assert.deepEqual(res.body, { classes: [event], missing: ['mat', 'pink'] })
   assert.equal(res.headers.get('cache-control'), 'no-store')
 })
 
@@ -185,12 +185,12 @@ test('reports unavailable schedules as uncached 503 responses', async t => {
   }
 })
 
-test('adds The Pink Room’s Sculpt classes with their own IDs, and keeps The Mat’s IDs unchanged', async () => {
+test('adds every Pink Room class, Restorative included, with its own IDs and clean names, and keeps The Mat’s IDs unchanged', async () => {
   const pink = {
     ...sample, id: 6645, name: 'Yoga Sculpt', class_type: { name: 'Yoga Sculpt', duration: 60 },
     instructors: [{ id: '6117', name: 'Kaitlyn Edejer' }], start_datetime: '2027-01-04T14:20:00Z',
   }
-  const restorative = { ...pink, id: 6734, name: 'Restorative Yoga-60 MIN', class_type: { name: 'Restorative Yoga-60 MIN', duration: 60 } }
+  const restorative = { ...pink, id: 6734, name: 'Restorative Yoga-60 MIN', class_type: { name: 'Restorative Yoga-60 MIN', duration: 60 }, start_datetime: '2027-01-02T02:00:00Z' }
   const rows = await getAllClasses(now, async url => {
     if (url.origin === 'https://thepinkstudios.marianatek.com') {
       assert.equal(url.searchParams.get('instructor'), '6117')
@@ -199,9 +199,10 @@ test('adds The Pink Room’s Sculpt classes with their own IDs, and keeps The Ma
     assert.equal(url.origin, 'https://thematwellness.marianatek.com')
     return Response.json({ results: [sample] })
   }, 500)
-  assert.deepEqual(rows.map(row => [row.id, row.studio, row.classId]), [
-    ['pink-6645', 'pink', '6645'],
-    ['11', undefined, undefined],
+  assert.deepEqual(rows.map(row => [row.id, row.studio, row.classId, row.name]), [
+    ['pink-6734', 'pink', '6734', 'Restorative Yoga'],
+    ['pink-6645', 'pink', '6645', 'Yoga Sculpt'],
+    ['11', undefined, undefined, 'Sculpt'],
   ])
 })
 
@@ -210,4 +211,47 @@ test('still shows one studio’s classes when the other studio is down, and fail
     ? Response.json({ results: [sample] }) : new Response('down', { status: 503 }), 500)
   assert.deepEqual(rows.map(row => row.id), ['11'])
   await assert.rejects(getAllClasses(now, async () => new Response('down', { status: 503 })))
+})
+
+test('drops a repeated class length from names only when it matches the real length', () => {
+  assert.equal(cleanName('Restorative Yoga-60 MIN', 60), 'Restorative Yoga')
+  assert.equal(cleanName('Restorative Yoga - 60 min', 60), 'Restorative Yoga')
+  assert.equal(cleanName('Sculpt-45 MIN', 60), 'Sculpt-45 MIN')
+  assert.equal(cleanName('HIIT 45', 45), 'HIIT 45')
+  assert.equal(cleanName('60 MIN', 60), '60 MIN')
+  assert.equal(cleanName('Yoga Sculpt', 60), 'Yoga Sculpt')
+})
+
+test('keeps both studios apart when their class IDs match, with notes and hiding applied to the right one', async t => {
+  const at = minutes => new Date(now.getTime() + minutes * 60000).toISOString()
+  const mat = Array.from({ length: 6 }, (_, i) => ({ ...sample, id: 6734 + i, start_datetime: at(10 + i * 10) }))
+  const pink = Array.from({ length: 6 }, (_, i) => ({
+    ...sample, id: 6734 + i, name: i ? 'Yoga Sculpt' : 'Restorative Yoga-60 MIN',
+    class_type: { duration: 60 }, instructors: [{ id: '6117' }], start_datetime: at(15 + i * 10),
+  }))
+  withSettings(t, {
+    ...defaultSettings,
+    events: [{ ...event, start: at(5) }],
+    overrides: { 6734: { hidden: true, note: '' }, 'pink-6735': { hidden: false, note: 'Bring a towel' }, 'pink-6736': { hidden: true, note: '' } },
+  }, url => Response.json({ results: url.origin === 'https://thepinkstudios.marianatek.com' ? pink : mat }))
+  const { body } = await call()
+  const ids = body.classes.map(item => item.id)
+  assert.equal(ids.length, 1 + 12 - 2)
+  assert.ok(!ids.includes('6734') && ids.includes('pink-6734'), 'hiding The Mat’s 6734 leaves the Pink Room’s')
+  assert.ok(ids.includes('6736') && !ids.includes('pink-6736'), 'hiding the Pink Room’s 6736 leaves The Mat’s')
+  assert.equal(body.classes.find(item => item.id === 'pink-6735').note, 'Bring a towel')
+  assert.equal(body.classes.find(item => item.id === '6735').note, undefined)
+  assert.equal(body.classes.find(item => item.id === 'pink-6734').name, 'Restorative Yoga')
+  assert.equal(ids[0], event.id)
+  assert.ok(body.classes.length > 8, 'more than eight rows reach the page, so Show all has something to show')
+})
+
+test('names a studio that didn’t load and doesn’t cache the partial list', async t => {
+  withSettings(t, defaultSettings, url => url.origin === 'https://thematwellness.marianatek.com'
+    ? Response.json({ results: [sample] }) : new Response('down', { status: 503 }))
+  const res = await call()
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.body.missing, ['pink'])
+  assert.deepEqual(res.body.classes.map(item => item.id), ['11'])
+  assert.equal(res.headers.get('cache-control'), 'no-store')
 })

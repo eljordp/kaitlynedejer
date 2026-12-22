@@ -23,6 +23,7 @@ export function visibleClasses(rows, now = Date.now()) {
 
 export function watchSchedule(onChange) {
   let rows = []
+  let missing = []
   let controller
   let timer
   let due = 0
@@ -31,15 +32,19 @@ export function watchSchedule(onChange) {
     if (document.hidden || controller) return
     clearTimeout(timer)
     // Drop expired classes immediately, even if the next request is slow.
-    if (rows.length) onChange(visibleClasses(rows))
+    if (rows.length) onChange(visibleClasses(rows), missing)
     controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 10_000)
     try {
       const response = await fetch('/api/classes', { signal: controller.signal, credentials: 'omit' })
       if (!response.ok) throw new Error('Schedule unavailable')
-      rows = (await response.json()).classes
+      const body = await response.json()
+      rows = body.classes
+      // Studios that didn't load this time, e.g. ['pink'].
+      missing = Array.isArray(body.missing) ? body.missing : []
     } catch {
       rows = []
+      missing = []
     } finally {
       clearTimeout(timeout)
       controller = null
@@ -47,7 +52,7 @@ export function watchSchedule(onChange) {
     if (disposed) return
     const now = Date.now()
     rows = visibleClasses(rows, now)
-    onChange(rows)
+    onChange(rows, missing)
     const delay = refreshDelay(rows, now)
     due = now + delay
     timer = setTimeout(refresh, delay)
