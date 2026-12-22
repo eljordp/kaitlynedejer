@@ -37,14 +37,16 @@ export function useClip(sound, onLeave) {
     const clip = video.current
     if (!clip) return
     clip.muted = true
+    // Watch both edges: 40% in view starts it, and leaving the screen always stops it,
+    // even if a sound tap started it while it was only partly in view.
     const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) {
+      if (entry.isIntersecting && entry.intersectionRatio >= 0.38) {
         if (!still()) clip.play().catch(() => setPaused(true))
       } else {
         clip.pause()
         leave.current?.() // sound goes off once the clip is scrolled away
       }
-    }, { threshold: 0.4 })
+    }, { threshold: [0, 0.4] })
     observer.observe(clip)
     return () => observer.disconnect()
   }, [])
