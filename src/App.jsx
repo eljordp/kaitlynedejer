@@ -136,13 +136,11 @@ function Footer() {
           <div className="link-list">
             {shops.map(([name, url]) => <a key={name} href={url} rel="noopener noreferrer sponsored" target="_blank">{name}<Arrow /></a>)}
           </div>
-          <small>I may earn a commission on purchases through these links.</small>
         </div>
       </div>
       <div className="colophon">
         <Signature />
         <span>© {new Date().getFullYear()} Kaitlyn Edejer</span>
-        <a href="https://jdlo.site/" className="credit" target="_blank" rel="noopener noreferrer">Website created by <strong>JDLO</strong></a>
       </div>
     </div>
   </footer>
