@@ -70,14 +70,14 @@ export default function Classes() {
   return <section id="sculpt" aria-labelledby="classes-title" className="class-section frame">
     <div className="class-text" data-reveal>
       <h2 id="classes-title">Sculpt with me</h2>
-      <p>I took my first Yoga Sculpt class as a student and never stopped going. Now I teach it: yoga poses and strength training in a heated room. You’ll find me on The Mat’s schedule as <strong>KK Edejer</strong>.</p>
+      <p>From taking to teaching! My classes bring sweaty movement you’ll love, feel-good energy &amp; a little healing. Find me on The Mat’s schedule as <strong>KK Edejer</strong>.</p>
       <a className="studio" href={links.directions} target="_blank" rel="noopener noreferrer"><Pin/> The Mat · 8332 Bennington Ct, Vallejo, CA <Arrow /></a>
       <Schedule />
     </div>
     <a className="event" data-reveal href={links.events} target="_blank" rel="noopener noreferrer">
       <Loop media={eventMedia} />
       <span>Private Sculpt classes</span>
-      <span>Customizable to your event, and perfect for groups, celebrations and wellness events. I’ve hosted Sculpt at Six Flags Discovery Kingdom and a Sip &amp; Sculpt in St. Helena.</span>
+      <span>Customizable to your event, and perfect for groups, celebrations and wellness events. I’ve taught Sculpt at Six Flags Discovery Kingdom, Erosion in St. Helena (twice!), The Hot Spot, Ninth Street Park and PhotoEuphoria in Benicia, One Lake in Fairfield, Pink Door in Vacaville, Sweetheart Sips in Napa, and parks in San Francisco and Walnut Creek.</span>
       <span>Request a date <Arrow /></span>
     </a>
     <div className="class-image" data-reveal>
