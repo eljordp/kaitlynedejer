@@ -111,17 +111,26 @@ export function editorState({ settings, draft, previous, revision }) {
   return { settings: draft ?? settings, hasDraft: !!draft, canRestore: !!previous, revision, schemaVersion }
 }
 
+// An editor opened before themes existed sends content without a look.
+// Keep the saved one instead of resetting her colors and sections.
+function keepLook(settings, current) {
+  const content = settings?.content
+  if (!isRecord(content) || content.look !== undefined) return settings
+  const look = (current.draft ?? current.settings)?.content?.look
+  return look ? { ...settings, content: { ...content, look } } : settings
+}
+
 export function transition(current, input) {
   if (input.schemaVersion !== schemaVersion) throw new EditError('Reload the editor to use the latest version.', 409)
   if (current.revision !== input.revision) throw new EditError('This site changed in another tab.', 409)
   const next = { ...current, revision: current.revision + 1 }
   switch (input.action) {
     case 'draft':
-      next.draft = validateSettings(input.settings)
+      next.draft = validateSettings(keepLook(input.settings, current))
       break
     case 'publish':
       next.previous = current.settings
-      next.settings = validateSettings(input.settings)
+      next.settings = validateSettings(keepLook(input.settings, current))
       next.draft = null
       break
     case 'discard':

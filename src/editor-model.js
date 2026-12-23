@@ -2,6 +2,7 @@
 import { brands, eventMedia, links, samples, sculptMedia, services, stats, topPosts } from './content.js'
 import { isUpload } from './upload-model.js'
 import { isHttps } from './site-links.js'
+import { defaultPalette, palettes } from './palettes.js'
 
 const clips = [sculptMedia.video, eventMedia.video, ...samples.map(item => item.video),
   ...topPosts.map(item => item.video).filter(Boolean)]
@@ -62,6 +63,9 @@ function photo(image, alt, caption = '') {
   return { id: image, image, alt, caption, x: 50, y: 50 }
 }
 
+// The movable parts of the page. The top of the page and the contact footer stay fixed.
+export const sectionIds = ['classes', 'brands', 'about', 'shop']
+
 export const defaultContent = {
   hero: {
     location: 'San Francisco Bay Area', firstName: 'Kaitlyn', lastName: 'Edejer',
@@ -114,6 +118,10 @@ export const defaultContent = {
     contactLabel: 'Get in touch', personalLabel: 'Personal & UGC', sponsoredLabel: 'Sponsored posts',
     privateLabel: 'Private events', instagramLabel: 'Sculpt Instagram', tiktokLabel: 'Sculpt TikTok',
     socialLabel: 'Find me', shopLabel: 'Shop my picks', copyright: 'Kaitlyn Edejer',
+  },
+  look: {
+    palette: defaultPalette,
+    sections: sectionIds.map(id => ({ id, show: true })),
   },
 }
 
@@ -261,9 +269,19 @@ function validateBrand(brand, media) {
   }
 }
 
+// Settings saved before themes existed have no look, so they keep today's page.
+function validateLook(look = defaultContent.look) {
+  check(typeof look?.palette === 'string' && Object.hasOwn(palettes, look.palette), 'Choose one of the color themes.')
+  const sections = list(look.sections, 'sections', sectionIds.length, sectionIds.length)
+  check(sections.every(item => typeof item?.show === 'boolean' && sectionIds.includes(item.id)) &&
+    new Set(sections.map(item => item.id)).size === sectionIds.length, 'Check the section order.')
+  check(sections.some(item => item.show && item.id !== 'shop'), 'Keep Classes, Brand work or About showing.')
+  return { palette: look.palette, sections: sections.map(({ id, show }) => ({ id, show })) }
+}
+
 export function validateContent(value) {
   const media = mediaOptions()
-  const { hero, about, classes, brand, notes, footer } = value || {}
+  const { hero, about, classes, brand, notes, footer, look } = value || {}
   const cleanBrand = validateBrand(brand || {}, media)
   check(notes?.mostId === '' || cleanBrand.selected.includes(notes?.mostId), 'Pick a Selected work post for the handwritten note.')
   function classSlot(item) {
@@ -279,5 +297,6 @@ export function validateContent(value) {
       sculptMedia: classSlot(classes.sculptMedia), eventMedia: classSlot(classes.eventMedia),
     },
     brand: cleanBrand, notes: { ...cleanFields(notes, 'notes'), mostId: notes.mostId }, footer: cleanFields(footer, 'footer'),
+    look: validateLook(look),
   }
 }

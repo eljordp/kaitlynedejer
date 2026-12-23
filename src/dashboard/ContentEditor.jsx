@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import { brandLists, defaultContent, fields, formatViews, limits, mediaOptions, validatePost } from '../editor-model.js'
+import { defaultPalette, palettes } from '../palettes.js'
 import { mediaImage } from '../media-url.js'
 import { Editor, Heading, Icon } from './Controls'
 import { isUpload } from '../upload-model.js'
@@ -442,6 +443,60 @@ function BrandWork({ content, media, patch, updateContent }) {
   </>
 }
 
+const sectionNames = { classes: 'Classes', brands: 'Brand work', about: 'About', shop: 'Shop' }
+const sectionHints = {
+  classes: 'Your classes, studios and private classes',
+  brands: 'Selected work, most viewed, highlights and services. The past partners band hides with it.',
+  about: 'Your bio and photos',
+  shop: 'Your shop links. While Shop is last, it sits in the footer next to your contact links.',
+}
+
+function Look({ look, hasShop, change }) {
+  const note = useId()
+  const shown = look.sections.filter(item => item.show && item.id !== 'shop').length
+  const toggle = (id, show) => change({ sections: look.sections.map(item => item.id === id ? { ...item, show } : item) })
+  return <>
+    <Heading title="Colors & layout">Pick a color theme, then choose which sections show and in what order. The top of the page and your contact links always stay.</Heading>
+    <section className="db-card">
+      <h2>Color theme</h2>
+      <p>Every theme keeps your words easy to read on phones and computers.</p>
+      <div className="ce-themes" role="radiogroup" aria-label="Color theme">
+        {Object.entries(palettes).map(([id, theme]) => <label key={id}>
+          <input type="radio" name="color-theme" value={id} checked={look.palette === id}
+            onChange={() => change({ palette: id })} />
+          <span className="ce-swatches" aria-hidden="true">
+            {['paper', 'pink', 'red', 'wine'].map(key => <i key={key} style={{ background: theme[key] }} />)}
+          </span>
+          <span>{theme.label}{id === defaultPalette && <small>Original</small>}</span>
+        </label>)}
+      </div>
+    </section>
+    <section className="db-card">
+      <h2>Sections</h2>
+      <p>Use the arrows to change the order. Your menu and the buttons at the top follow it.</p>
+      <ul>{look.sections.map((item, index) => {
+        const name = sectionNames[item.id]
+        const lastOne = item.show && item.id !== 'shop' && shown === 1
+        return <li className="db-row ce-section" key={item.id}>
+          <div className="db-info">
+            <h3>{name}</h3>
+            <small>{item.id === 'shop' && !hasShop ? 'Add shop links in Links to show this section.' : sectionHints[item.id]}</small>
+          </div>
+          <div className="db-actions">
+            <label className="ce-show">
+              <input type="checkbox" checked={item.show} disabled={lastOne} aria-label={'Show ' + name}
+                aria-describedby={lastOne ? note : undefined}
+                onChange={event => toggle(item.id, event.target.checked)} />Show
+            </label>
+            <Reorder label={name} items={look.sections} index={index} change={sections => change({ sections })} />
+          </div>
+        </li>
+      })}</ul>
+      {shown === 1 && <p className="ce-note" id={note}>One of Classes, Brand work or About always stays on, so nobody lands on an empty page.</p>}
+    </section>
+  </>
+}
+
 export function ContentEditor({ section, draft, update }) {
   const content = draft.content || defaultContent
   const updateContent = value => update({ content: value })
@@ -452,5 +507,7 @@ export function ContentEditor({ section, draft, update }) {
     {section === 'Media' && <Media content={content} patch={patch} media={media} />}
     {section === 'Brand work' && <BrandWork content={content} patch={patch} media={media} updateContent={updateContent} />}
     {section === 'Site text' && <SiteText content={content} patch={patch} />}
+    {section === 'Colors & layout' && <Look look={content.look} hasShop={draft.shops?.length > 0}
+      change={values => patch('look', values)} />}
   </div>
 }
