@@ -1,3 +1,4 @@
+import { assertReadyUploads, uploadReferences } from '../src/upload-model.js'
 import { EditError, readHistory, transition, storedRow, editorState } from '../src/settings-history.js'
 import { databaseConfigured, databaseRows, RequestError } from './dashboard.js'
 export { uuidPattern, validateSettings } from '../src/settings-history.js'
@@ -22,6 +23,17 @@ export async function saveSettings(ownerId, input) {
   catch (error) {
     if (error instanceof EditError) throw new RequestError(error.status, error.message)
     throw error
+  }
+  // Validate new references against this pinned owner's ready records before
+  // touching the settings row. A forged, failed or pending ID cannot go live.
+  if (input.action !== 'discard') {
+    const refs = uploadReferences((next.draft ?? next.settings).content)
+    if (refs.size) {
+      const { listRecords } = await import('./media-records.js')
+      const items = await listRecords(ownerId)
+      try { assertReadyUploads(refs, items) }
+      catch (error) { throw new RequestError(400, error.message) }
+    }
   }
   // One conditional update changes the live snapshot, its private draft, and
   // the rollback target together. A concurrent save always loses the race.

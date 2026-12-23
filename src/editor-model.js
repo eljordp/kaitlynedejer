@@ -1,5 +1,6 @@
 // The dashboard and server share this catalogue. Settings hold keys, never paths or upload URLs.
 import { brands, eventMedia, links, samples, sculptMedia, services, stats, topPosts } from './content.js'
+import { isUpload } from './upload-model.js'
 import { isHttps } from './site-links.js'
 
 const clips = [sculptMedia.video, eventMedia.video, ...samples.map(item => item.video),
@@ -7,10 +8,11 @@ const clips = [sculptMedia.video, eventMedia.video, ...samples.map(item => item.
 const images = ['kaitlyn-sculpt', 'sculpt-headset', 'sculpt-weights', 'profile',
   ...Array.from({ length: 8 }, (_, i) => 'gallery-' + (i + 1)), 'jollibee-reel', 'sf-reel', ...clips]
 
-export function mediaOptions() {
+export function mediaOptions(items = []) {
+  const ready = items.filter(item => item.status === 'ready' && isUpload(item.id))
   return {
-    image: [...images],
-    video: [...clips],
+    image: [...ready.map(item => item.id), ...images],
+    video: [...ready.filter(item => item.kind === 'video').map(item => item.id), ...clips],
   }
 }
 
@@ -201,7 +203,7 @@ function cleanPhotos(items, group, media) {
     .map(item => {
       const id = checkId(item?.id, used, 'photo')
       const { image, x, y } = item
-      check(media.image.includes(image), 'Choose a photo from the library.')
+      check(isUpload(image) || media.image.includes(image), 'Choose a photo from the library.')
       check([x, y].every(n => Number.isInteger(n) && n >= 0 && n <= 100), 'Choose a focal point within the photo.')
       return { id, image, alt: text(item.alt, 'Photo description', limits.alt),
         caption: text(item.caption, 'Caption', limits.caption, 'optional'), x, y }
@@ -210,8 +212,8 @@ function cleanPhotos(items, group, media) {
 
 function cleanMedia(item, media) {
   const { video, image } = item || {}
-  check(video === '' || media.video.includes(video), 'Choose a video from the library.')
-  check((image === '' && !video) || media.image.includes(image), 'Choose a cover from the library.')
+  check(video === '' || isUpload(video) || media.video.includes(video), 'Choose a video from the library.')
+  check((image === '' && !video) || isUpload(image) || media.image.includes(image), 'Choose a cover from the library.')
   return { video, image }
 }
 

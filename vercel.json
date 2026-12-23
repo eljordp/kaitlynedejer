@@ -1,18 +1,49 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/dashboard", "destination": "/index.html" },
-    { "source": "/dashboard/", "destination": "/index.html" },
-    { "source": "/dashboard.html", "destination": "/index.html" }
+    {
+      "source": "/dashboard",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard.html",
+      "destination": "/index.html"
+    }
   ],
   "headers": [
     {
       "source": "/dashboard(.*)",
       "headers": [
-        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
-        { "key": "Referrer-Policy", "value": "no-referrer" },
-        { "key": "X-Frame-Options", "value": "DENY" }
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/process-media.js": {
+      "maxDuration": 800,
+      "includeFiles": "node_modules/{@defrex/ffmpeg-linux-x64/ffmpeg,@ffprobe-installer/linux-x64/ffprobe,libheif-js/**,@img/sharp-linux-x64/**,@img/sharp-libvips-linux-x64/**}",
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "site-media"
+        }
+      ]
+    }
+  }
 }

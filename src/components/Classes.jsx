@@ -81,7 +81,7 @@ function Schedule({ schedule, copy }) {
 
 // A small silent loop with no buttons, for inside a link.
 function Loop({ media }) {
-  const { video, events } = useClip(false, mediaVideo(media.video))
+  const { video, events } = useClip(false, mediaVideo(media.video, true))
   return <video ref={video} className="event-clip" poster={media.image ? mediaImage(media.image) : undefined}
     loop playsInline muted preload="none" aria-label={media.alt || undefined} aria-hidden={!media.alt} {...events} />
 }

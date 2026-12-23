@@ -7,10 +7,13 @@ import tailwindcss from '@tailwindcss/vite'
 import classes from './api/classes.js'
 import manage from './api/manage.js'
 import site from './api/site.js'
+import uploads from './api/uploads.js'
+import asset from './api/asset.js'
+import processMedia from './api/process-media.js'
 import inquiries from './api/inquiries.js'
 
 function serveSite(server) {
-  for (const [name, handler] of Object.entries({ classes, manage, site, inquiries })) {
+  for (const [name, handler] of Object.entries({ classes, manage, site, inquiries, uploads, asset, 'process-media': processMedia })) {
     server.middlewares.use('/api/' + name, handler)
   }
   server.middlewares.use((req, res, next) => {

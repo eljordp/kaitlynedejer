@@ -14,7 +14,7 @@ Keep `api/classes.js` and `server/classes.js` with the Vite project when releasi
 
 ## Owner dashboard
 
-Visit `/dashboard` and sign in with the owner email and one-time code. Edit copy, contact labels, brand work, statistics, handwritten notes, links and shops. The Media panel lets you choose bundled photos, video and posters. Classes handles notes, hidden dates and one-off events with HTTPS booking links. Times use Pacific time. Hiding a date here leaves its studio listing intact. Refresh reloads the studio dates and most recent 100 briefs.
+Visit `/dashboard` and sign in with the owner email and one-time code. Edit copy, contact labels, brand work, statistics, handwritten notes, links and shops. The Media panel lets you reuse bundled files or upload photos and clips when storage is configured. Classes handles notes, hidden dates and one-off events with HTTPS booking links. Times use Pacific time. Hiding a date here leaves its studio listing intact. Refresh reloads the studio dates and most recent 100 briefs.
 
 **Save draft** keeps edits private across sessions. **Preview** uses the draft and live class dates with external links and sending disabled. **Publish** updates the website after confirmation. **Discard edits** drops only unsaved edits. **Discard draft** returns to the published version. **Restore previous version** swaps the last two published versions once drafts have been cleared. Copy edits you need before reloading after a revision conflict.
 
@@ -31,6 +31,25 @@ For a new instance, run `supabase/dashboard.sql`, `supabase/login.sql` and `supa
 - `RESEND_FROM` for the verified sender. Before verification the default test sender is limited to the Resend account email, which must match the owner and the direct inquiry address.
 
 The server generates an email code with Supabase Auth and sends it with Resend. The first successful verification pins the owner’s user ID. Changing the email variable alone cannot transfer ownership. Sessions last up to 45 minutes. Use separate nonproduction credentials for development and keep production secrets out of preview branches. After changing environment variables, rebuild from the latest main.
+
+## Dashboard uploads
+
+In **Media**, choose **Upload photo** or **Upload video**. Keep this tab open while bytes transfer. The queue can finish processing after you close it. Once the item says **Ready**, choose it in a cover photo, About photo, class, private event or brand post. A video has a matching poster. You can also pick a frame or upload a different cover. Selecting and removing media changes only that slot. Keep your originals. The site stores optimized copies for reuse, drafts and restoration.
+
+- Photos accept JPEG, PNG, WebP, HEIC and HEIF up to 30 MB and 64 megapixels. A single still is required. JPEG exports are the fallback for an unsupported HEIF file.
+- MOV and MP4 accept H.264 or HEVC up to 250 MB, 90 seconds, 4K and 60 fps. The worker makes a web MP4 with AAC when sound is present, a silent event loop, a cover and a thumbnail. Upload a shorter clip or a compatible export if needed.
+- Allow four simultaneous transfers or conversions, up to 40 starts and 1 GB per rolling day, and 200 ready or active files. Retry interrupted transfers in the same tab or choose the file again. A recoverable conversion can be retried twice during its first day.
+
+### Release setup
+
+1. Apply `supabase/media.sql` after `dashboard.sql`. It adds the media table and two service-only functions. Keep the existing owner pin. The normal site continues to use its bundled media and settings without an upload store.
+2. Link a **private** Vercel Blob store only to the intended environment. Keep the server-issued `BLOB_READ_WRITE_TOKEN` out of browser builds. Leave both rehearsal flags unset on production. The dashboard hides uploads until configured.
+3. Deploy on Vercel with Node 24, Linux x64 optional dependencies, Vercel Queues and the worker duration in `vercel.json`. Confirm the `site-media` topic invokes `/api/process-media`. The queue SDK uses Vercel project identity. Do not post arbitrary jobs to the worker. For local video tests set `FFMPEG_PATH` and `FFPROBE_PATH` to native binaries, then run `node --test tests/*.test.js`. The suite reports skipped native cases when those binaries are unavailable on a Mac.
+4. Check a photo and a short clip through the pinned owner session before relying on uploads. Confirm draft media requires the owner cookie, published variants load and seek, and restore returns to the previous selection. An asset that was public may remain cached for up to an hour. Authenticated responses and draft files use private, no-store responses.
+
+Ordinary branch previews have no upload access. For a hosted rehearsal use a separate **deployment-protected** Vercel project with a dedicated private Preview-only store. Set `MEDIA_REHEARSAL=1` on that preview. Each browser gets a signed private library cookie. Drafts and publishing stay in local storage. Review media expires after seven days. Use one preview URL throughout a review.
+
+Upload tickets last 15 minutes and authorize one immutable private object. Staging originals have a two-day expiration. A delayed queue check handles a lost browser confirmation. The worker verifies the stored bytes and records immutable output versions before selections become available. Settings hold IDs. Only variants in the published snapshot are eligible for public delivery. Selecting a poster alone cannot expose the movie. Production web copies are retained. Removing a selection does not reclaim a library slot. Track failed and cancelled jobs separately, and check the current settings, private draft and previous version before any future cleanup.
 
 ## Brand inquiries
 

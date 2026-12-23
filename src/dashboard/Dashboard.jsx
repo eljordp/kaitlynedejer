@@ -5,6 +5,8 @@ import SignIn from './SignIn'
 import Schedule from './Schedule'
 import { Profile, Links } from './Profile'
 import Inquiries from './Inquiries'
+import { UploadContext, useUploadLibrary } from './useUploads'
+import { uploadReferences, assertReadyUploads } from '../upload-model'
 import { manage } from './helpers'
 import { ContentEditor } from './ContentEditor'
 import { schemaVersion, validateSettings } from '../settings-history'
@@ -27,6 +29,10 @@ export default function Dashboard() {
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState('')
   const [preview, setPreview] = useState(null)
+  const uploads = useUploadLibrary(screen === 'ready')
+  // A restored draft can render before the private library finishes loading.
+  // Wait for that first read before checking its references in rehearsal.
+  const waitingForUploads = review && uploads.loading && draft && uploadReferences(draft.content).size > 0
   const dirty = account && JSON.stringify(account.settings) !== JSON.stringify(draft)
 
   useEffect(() => {
@@ -112,6 +118,7 @@ export default function Dashboard() {
     setNotice('')
     try {
       const settings = ['restore', 'discard'].includes(action) ? undefined : validateSettings(draft)
+      if (settings && review) assertReadyUploads(uploadReferences(settings.content), uploads.items)
       if (action === 'preview') {
         setPreview(settings)
         return
@@ -166,7 +173,7 @@ export default function Dashboard() {
         <div className="signature">Kaitlyn Edejer<Heart /></div>
         <a href="/" className="db-text" target="_blank" rel="noopener noreferrer">View website <Arrow /></a>
       </div>
-      {review && <p className="db-review">Rehearsal · Changes stay in this browser</p>}
+      {review && <p className="db-review">Rehearsal · Changes stay here{uploads.available && ' · Private uploads expire after 7 days'}</p>}
     </header>
     {screen === 'loading' && <p role="status" className="db-center">Opening your dashboard…</p>}
     {screen === 'failure' && <main className="db-center">
@@ -177,7 +184,7 @@ export default function Dashboard() {
       </button>
     </main>}
     {screen === 'signin' && <SignIn expired={!!account} onSignedIn={() => refresh()} />}
-    {screen === 'ready' && <>
+    {screen === 'ready' && <UploadContext.Provider value={uploads}>
       <div className="db-wrap db-layout" aria-busy={!!pending} inert={!!pending}>
         <aside>
           <div className="db-greeting">
@@ -206,7 +213,7 @@ export default function Dashboard() {
         <div className="db-wrap db-between">
           <div className="db-state">
             {error ? <span role="alert">{conflict ? 'Someone saved a new version. Copy any edits you want to keep before reloading.' : error.message}</span>
-              : <span role="status">{dirty ? 'Unsaved edits' : notice || (account.hasDraft ? 'Private draft saved' : 'Published version')}</span>}
+              : <span role="status">{waitingForUploads ? 'Checking uploads…' : dirty ? 'Unsaved edits' : notice || (account.hasDraft ? 'Private draft saved' : 'Published version')}</span>}
             {!conflict && !dirty && !account.hasDraft && account.canRestore &&
               <button className="db-text" disabled={!!pending} onClick={() => change('restore')}>Restore previous version</button>}
             {!conflict && (dirty || account.hasDraft) &&
@@ -214,15 +221,15 @@ export default function Dashboard() {
           </div>
           {conflict ? <button className="db-primary" disabled={!!pending} onClick={() => refresh(true)}>Reload latest</button>
             : <div className="db-actions">
-              <button className="db-light" disabled={!!pending} onClick={() => change('preview')}>Preview</button>
-              {dirty && <button className="db-light" disabled={!!pending} onClick={() => change('draft')}>
+              <button className="db-light" disabled={!!pending || !!waitingForUploads} onClick={() => change('preview')}>Preview</button>
+              {dirty && <button className="db-light" disabled={!!pending || !!waitingForUploads} onClick={() => change('draft')}>
                 {pending === 'draft' ? 'Saving…' : 'Save draft'}</button>}
-              {(dirty || account.hasDraft) && <button className="db-primary" disabled={!!pending} onClick={() => change('publish')}>
+              {(dirty || account.hasDraft) && <button className="db-primary" disabled={!!pending || !!waitingForUploads} onClick={() => change('publish')}>
                 {pending === 'publish' ? 'Publishing…' : 'Publish'}</button>}
             </div>}
         </div>
       </div>
       {preview && <SitePreview settings={preview} account={account} onClose={() => setPreview(null)} />}
-    </>}
+    </UploadContext.Provider>}
   </div>
 }

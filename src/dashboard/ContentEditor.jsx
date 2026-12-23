@@ -1,7 +1,10 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { brandLists, defaultContent, fields, formatViews, limits, mediaOptions, validatePost } from '../editor-model.js'
-import { mediaImage } from '../media-url.js'
+import { mediaImage, mediaThumb } from '../media-url.js'
+import { isUpload } from '../upload-model.js'
 import { Editor, Heading, Icon } from './Controls'
+import { UploadHistory, UploadTools } from './Uploads'
+import { useUploads } from './useUploads'
 import './content-editor.css'
 
 function Field({ definition, value, change }) {
@@ -88,39 +91,56 @@ const names = {
   'sculpt-weights': 'Weights', 'sf-reel': 'San Francisco', 'jollibee-reel': 'Jollibee',
   'hanes-drawer': 'Hanes · Drawer', 'hanes-socks': 'Hanes · Socks', 'burts-bees': 'Burt’s Bees',
 }
-function assetName(id) {
+function assetName(id, uploads) {
+  if (isUpload(id)) return uploads.get(id)?.name || 'Uploaded media'
   return names[id] || id.replaceAll('-', ' ').replace(/\b[a-z]/g, c => c.toUpperCase())
 }
-function Thumb({ image, alt = '', x = 50, y = 50 }) {
-  return <img loading="lazy" src={mediaImage(image)} alt={alt} style={{ objectPosition: x + '% ' + y + '%' }} />
+function Thumb({ image, alt = '', x = 50, y = 50, full = false }) {
+  return <img loading="lazy" src={full ? mediaImage(image) : mediaThumb(image)}
+    alt={alt} style={{ objectPosition: x + '% ' + y + '%' }} />
 }
 
-// A radio grid keeps the choices keyboard-accessible and uses only the small JPGs for video.
-function AssetPicker({ title, choices, value, change, empty, position }) {
+// A finished upload becomes a choice. Only the radio input can replace a slot.
+function AssetPicker({ title, media, kind = 'image', value, change, empty, position, video }) {
   const name = useId()
   const [open, setOpen] = useState(false)
+  const { uploads } = media
+  const choices = media[kind].filter(id => id !== video)
+  const uploaded = choices.filter(isUpload)
+  const bundled = choices.filter(id => !isUpload(id))
+  function option(key, label = assetName(key, uploads)) {
+    return <label key={key}>
+      <input type="radio" name={name} value={key} checked={key === value} onChange={() => change(key)} />
+      {key ? <Thumb image={key} /> : <i><Icon name="close" /></i>}
+      <span title={label}>{label}</span>
+    </label>
+  }
   return <div className="ce-picker">
     <button type="button" aria-expanded={open} aria-controls={name} onClick={() => setOpen(!open)}>
       {value ? <Thumb image={value} x={position?.x} y={position?.y} /> : <i><Icon name="add" /></i>}
-      <span><small>{title}</small>{value ? assetName(value) : empty || 'Choose photo'}</span>
+      <span><small>{title}</small>{value ? assetName(value, uploads) : empty || 'Choose photo'}</span>
       <Icon name="expand" />
     </button>
-    <div id={name} hidden={!open} className="ce-library" role="radiogroup" aria-label={title}>
-      {open && (empty ? ['', ...choices] : choices).map(key =>
-        <label key={key}>
-          <input type="radio" name={name} value={key} checked={key === value} onChange={() => change(key)} />
-          {key ? <Thumb image={key} /> : <i><Icon name="close" /></i>}
-          {key ? assetName(key) : empty}
-        </label>)}
+    <div id={name} hidden={!open}>
+      {open && <>
+        <UploadTools key={video} kind={kind} video={video} selected={value} />
+        <div className="ce-library" role="radiogroup" aria-label={title}>
+          {empty && option('', empty)}
+          {video && option(video, 'Video cover')}
+          {uploaded.map(id => option(id))}
+          {uploaded.length > 0 && <small>Originals</small>}
+          {bundled.map(id => option(id))}
+        </div>
+      </>}
     </div>
   </div>
 }
 
 function VideoFields({ item, media, change, imageRequired = false }) {
   return <div className="ce-video">
-    <AssetPicker title="Video" choices={media.video} value={item.video} empty="No video"
+    <AssetPicker title="Video" media={media} kind="video" value={item.video} empty="No video"
       change={video => change({ video, image: video || item.image })} />
-    <AssetPicker title="Cover photo" choices={media.image} value={item.image}
+    <AssetPicker title="Cover photo" media={media} value={item.image} video={item.video}
       empty={item.video || imageRequired ? '' : 'No cover'} change={image => change({ image })} />
     {item.video && <small>Choosing a video sets its matching cover. You can change the cover separately.</small>}
   </div>
@@ -129,10 +149,16 @@ function VideoFields({ item, media, change, imageRequired = false }) {
 function PhotoEditor({ group, original, media, close, apply, remove }) {
   const [photo, setPhoto] = useState(original || { image: '', caption: '', alt: '', x: 50, y: 50 })
   const [error, setError] = useState('')
-  const change = patch => setPhoto({ ...photo, ...patch })
+  const typed = useRef({})
+  const change = patch => setPhoto(current => ({ ...current, ...patch }))
+  function describe(patch) {
+    Object.assign(typed.current, patch)
+    change(patch)
+  }
   function replace(image) {
     const match = [...defaultContent.hero.photos, ...defaultContent.about.photos].find(item => item.image === image)
-    change({ image, caption: group === 'hero' ? match?.caption || '' : '', alt: match?.alt || '', x: 50, y: 50 })
+    change({ image, caption: group === 'hero' ? match?.caption || '' : '', alt: match?.alt || '',
+      ...typed.current, x: 50, y: 50 })
     setError('')
   }
   return <Editor title={original ? 'Edit photo' : 'New photo'} action={original ? 'Apply changes' : 'Add photo'}
@@ -141,10 +167,10 @@ function PhotoEditor({ group, original, media, close, apply, remove }) {
       if (!photo.alt.trim()) return setError('Describe this photo for people using screen readers.')
       apply({ ...photo, id: photo.id || crypto.randomUUID(), alt: photo.alt.trim(), caption: photo.caption.trim() })
     }}>
-    <AssetPicker title={original ? 'Replace photo' : 'Photo'} choices={media.image}
+    <AssetPicker title={original ? 'Replace photo' : 'Photo'} media={media}
       value={photo.image} change={replace} position={photo} />
     {photo.image && <div className="ce-focus">
-      <Thumb {...photo} />
+      <Thumb {...photo} full />
       <div>
         <h3>Focal point</h3>
         {['x', 'y'].map(key => <label key={key}>{key === 'x' ? 'Left to right' : 'Top to bottom'} <span>{photo[key]}%</span>
@@ -154,8 +180,8 @@ function PhotoEditor({ group, original, media, close, apply, remove }) {
       </div>
     </div>}
     {group === 'hero' && <Field definition={['Caption', limits.caption, 'optional']} value={photo.caption}
-      change={caption => change({ caption })} />}
-    <Field definition={['Photo description for screen readers', limits.alt]} value={photo.alt} change={alt => change({ alt })} />
+      change={caption => describe({ caption })} />}
+    <Field definition={['Photo description for screen readers', limits.alt]} value={photo.alt} change={alt => describe({ alt })} />
     {error && <p role="alert">{error}</p>}
   </Editor>
 }
@@ -174,13 +200,13 @@ function Photos({ group, photos, change, media }) {
     <ul>{photos.map((photo, index) => <li className="db-row ce-row" key={photo.id}>
       <Thumb {...photo} />
       <div className="db-info">
-        <h3>{photo.caption || assetName(photo.image)}</h3>
+        <h3>{photo.caption || assetName(photo.image, media.uploads)}</h3>
         <small>{photo.alt}</small>
         {hero && (index === 0 ? <small className="ce-tag">First photo</small>
           : <button type="button" className="db-text" onClick={() => change(move(photos, index, 0))}>Make first</button>)}
       </div>
       <div className="db-actions">
-        <Reorder label={photo.caption || assetName(photo.image)} items={photos} index={index} change={change} />
+        <Reorder label={photo.caption || assetName(photo.image, media.uploads)} items={photos} index={index} change={change} />
         <button type="button" className="db-light" onClick={() => setEditing(photo.id)}>Edit</button>
       </div>
     </li>)}</ul>
@@ -201,6 +227,7 @@ function Photos({ group, photos, change, media }) {
 function Media({ content, patch, media }) {
   return <>
     <Heading title="Photos & video">Choose from your media library. Removing a photo or clip here keeps it available for other sections.</Heading>
+    <UploadHistory />
     {['hero', 'about'].map(group => <Photos key={group} group={group} photos={content[group].photos}
       change={photos => patch(group, { photos })} media={media} />)}
     {['sculptMedia', 'eventMedia'].map(key => {
@@ -288,7 +315,7 @@ function PostEditor({ brand, editing, media, close, change }) {
   })
   const [error, setError] = useState('')
   function patch(values) {
-    setItem({ ...item, ...values })
+    setItem(current => ({ ...current, ...values }))
     setError('')
   }
   function save(post) {
@@ -419,7 +446,8 @@ export function ContentEditor({ section, draft, update }) {
   const content = draft.content || defaultContent
   const updateContent = value => update({ content: value })
   const patch = (group, changes) => updateContent({ ...content, [group]: { ...content[group], ...changes } })
-  const media = mediaOptions()
+  const { items } = useUploads()
+  const media = { ...mediaOptions(items), uploads: new Map(items.map(item => [item.id, item])) }
   return <div className="ce">
     {section === 'Media' && <Media content={content} patch={patch} media={media} />}
     {section === 'Brand work' && <BrandWork content={content} patch={patch} media={media} updateContent={updateContent} />}
