@@ -11,7 +11,7 @@ import { schemaVersion, validateSettings } from '../settings-history'
 import SitePreview from './SitePreview'
 import './dashboard.css'
 
-const sections = ['Classes', 'Profile', 'Media', 'Brand work', 'Site text', 'Links', 'Inquiries']
+const sections = ['Classes', 'Profile', 'Media', 'Brand work', 'Site text', 'Colors & layout', 'Links', 'Inquiries']
 const review = import.meta.env.EDITOR_REHEARSAL
 const messages = {
   draft: 'Private draft saved', discard: 'Draft discarded', publish: review ? 'Published in this browser' : 'Website published',
@@ -196,7 +196,7 @@ export default function Dashboard() {
         <main>
           {section === 'Classes' && <Schedule account={account} draft={draft} update={update} />}
           {section === 'Profile' && <Profile draft={draft} update={update} />}
-          {['Media', 'Brand work', 'Site text'].includes(section) &&
+          {['Media', 'Brand work', 'Site text', 'Colors & layout'].includes(section) &&
             <ContentEditor key={section} section={section} draft={draft} update={update} />}
           {section === 'Links' && <Links draft={draft} update={update} />}
           {section === 'Inquiries' && <Inquiries items={account.inquiries} />}

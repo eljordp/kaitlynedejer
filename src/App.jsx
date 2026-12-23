@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Arrow, Calendar, Heart, Pin, SocialIcon } from './components/Icons'
 import Classes from './components/Classes'
 import EmailContacts from './components/EmailContacts'
@@ -7,17 +7,15 @@ import { socials as originalSocials } from './content'
 import { useReveal } from './motion'
 import { ExternalLink, Preview } from './media'
 import { mediaImage } from './media-url'
+import { applyPalette } from './palettes'
+import { jumpTo, pageSections } from './page-sections'
 import './site-public.css'
-
-const sections = [
-  ['Classes', '#sculpt'], ['Brand work', '#brands'], ['About', '#about'], ['Shop', '#shop'],
-]
 
 function Signature({ name }) {
   return <a className="signature" href="#top" aria-label={name + ' home'}>{name}<Heart /></a>
 }
 
-function Header({ name, linksLabel, hasShop }) {
+function Header({ name, linksLabel, nav }) {
   const [expanded, setExpanded] = useState(false)
   const toggle = useRef(null)
   return <header className="mast" onBlur={event => {
@@ -33,7 +31,7 @@ function Header({ name, linksLabel, hasShop }) {
       <button ref={toggle} aria-expanded={expanded} aria-controls="sections" className="menu-toggle"
         onClick={() => setExpanded(!expanded)} aria-label={expanded ? 'Close menu' : 'Open menu'}><span/><span/></button>
       <nav className={expanded ? 'open' : ''} id="sections" aria-label="Main">
-        {sections.map(([label, id]) => (id !== '#shop' || hasShop) && <a key={id} href={id}>{label}<Arrow dir="down" /></a>)}
+        {nav.map(({ id, label, anchor }) => <a key={id} href={anchor}>{label}<Arrow dir="down" /></a>)}
       </nav>
       <a className="header-link" href="#links">{linksLabel} <Arrow dir="down" /></a>
     </div>
@@ -100,18 +98,27 @@ function Portraits({ photos, hint }) {
   </div>
 }
 
-function Hero({ intro, socials, content }) {
-  const { hero, notes, brand: { partners } } = content
+function HeroActions({ hero, page }) {
+  const label = { classes: hero.classLabel, brands: hero.brandLabel }
+  const [first, second] = page.heroActions
+  if (!first) return <div className="actions"><a className="button" href="#links">{hero.linksLabel} <Arrow dir="down"/></a></div>
+  return <div className="actions">
+    <a className="button" href={first.anchor}>{first.id === 'classes'
+      ? <><Calendar/> {label.classes}</> : <>{label.brands} <Arrow dir="down"/></>}</a>
+    {second && <a className="text-link" href={second.anchor}>{label[second.id]} <Arrow dir="down"/></a>}
+  </div>
+}
+
+function Hero({ intro, socials, content, page }) {
+  const { hero, notes } = content
+  const partners = page.showsBrands ? content.brand.partners : []
   return <>
     <section className="hero frame" aria-label="Introduction">
       <div className="intro">
         <p className="location"><Pin /> {hero.location}</p>
         <h1>{hero.firstName} <span>{hero.lastName}<Heart /></span></h1>
         <p className="lead">{intro}</p>
-        <div className="actions">
-          <a className="button" href="#sculpt"><Calendar/> {hero.classLabel}</a>
-          <a className="text-link" href="#brands">{hero.brandLabel} <Arrow dir="down"/></a>
-        </div>
+        <HeroActions hero={hero} page={page} />
         <Socials socials={socials} />
       </div>
       {hero.photos.length > 0 && <Portraits key={hero.photos.map(photo => photo.id).join('/')} photos={hero.photos} hint={notes.tap} />}
@@ -144,10 +151,24 @@ function About({ bio, about }) {
   </section>
 }
 
+function ShopLinks({ shops }) {
+  return <div className="link-list">
+    {shops.map(({ label, url }, index) => <ExternalLink key={index} href={url} sponsored>{label}<Arrow /></ExternalLink>)}
+  </div>
+}
+
+// Shop sits in the footer while it is last, as it always has. Moved up, it becomes its own section.
+function Shop({ shops, label }) {
+  return <section id="shop" className="frame shop-section" aria-labelledby="shop-title">
+    <h2 id="shop-title" data-reveal>{label}</h2>
+    <div data-reveal style={{ '--d': '.08s' }}><ShopLinks shops={shops} /></div>
+  </section>
+}
+
 function Footer({ name, socials, shops, content: { classes, footer } }) {
   return <footer id="links">
     <div className="frame">
-      <div className="directory" id={shops.length ? undefined : 'shop'}>
+      <div className="directory">
         <div id="contact" data-reveal>
           <h2>{footer.contactLabel}</h2>
           <div className="link-list">
@@ -163,9 +184,7 @@ function Footer({ name, socials, shops, content: { classes, footer } }) {
         </div>}
         {shops.length > 0 && <div id="shop" data-reveal style={{ '--d': '.16s' }}>
           <h2>{footer.shopLabel}</h2>
-          <div className="link-list">
-            {shops.map(({ label, url }, index) => <ExternalLink key={index} href={url} sponsored>{label}<Arrow /></ExternalLink>)}
-          </div>
+          <ShopLinks shops={shops} />
         </div>}
       </div>
       <div className="colophon">
@@ -182,29 +201,41 @@ function previewNavigation(event) {
   if (!anchor) return
   event.preventDefault()
   const target = anchor.getAttribute('href')
-  if (target?.startsWith('#')) document.getElementById(target.slice(1))?.scrollIntoView()
+  if (target?.startsWith('#')) jumpTo(target.slice(1))
 }
+
 
 export default function App({ profile, preview = false, schedule }) {
   const { intro, bio, socials, shops, content } = profile
   const name = content.hero.firstName + ' ' + content.hero.lastName
+  const page = pageSections(content.look, shops.length > 0)
+  useLayoutEffect(() => applyPalette(content.look.palette), [content.look.palette])
   useReveal(profile)
   useEffect(() => {
     if (preview) return
-    const target = document.getElementById(window.location.hash.slice(1))
-    target?.scrollIntoView({ behavior: 'instant' })
+    jumpTo(window.location.hash.slice(1), 'instant')
+    const follow = () => {
+      const id = window.location.hash.slice(1)
+      if (id && !document.getElementById(id)) jumpTo(id)
+    }
+    window.addEventListener('hashchange', follow)
+    return () => window.removeEventListener('hashchange', follow)
   }, [preview])
+  const sections = {
+    classes: () => <Classes key="classes" copy={content.classes} schedule={schedule} />,
+    brands: () => <Brands key="brands" brand={content.brand} notes={content.notes} footer={content.footer} />,
+    about: () => <About key="about" bio={bio} about={content.about} />,
+    shop: () => <Shop key="shop" shops={shops} label={content.footer.shopLabel} />,
+  }
   return <Preview.Provider value={preview}>
     <div id="top" onClickCapture={preview ? previewNavigation : undefined}>
-      <a className="skip" href="#sculpt">Skip to class bookings</a>
-      <Header name={name} linksLabel={content.hero.linksLabel} hasShop={shops.length > 0} />
+      <a className="skip" href={page.skip.anchor}>{page.skip.label}</a>
+      <Header name={name} linksLabel={content.hero.linksLabel} nav={page.nav} />
       <main>
-        <Hero intro={intro} socials={socials} content={content} />
-        <Classes copy={content.classes} schedule={schedule} />
-        <Brands brand={content.brand} notes={content.notes} footer={content.footer} />
-        <About bio={bio} about={content.about} />
+        <Hero intro={intro} socials={socials} content={content} page={page} />
+        {page.main.map(id => sections[id]())}
       </main>
-      <Footer name={name} socials={socials} shops={shops} content={content} />
+      <Footer name={name} socials={socials} shops={page.footerShop ? shops : []} content={content} />
     </div>
   </Preview.Provider>
 }
