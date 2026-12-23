@@ -28,20 +28,27 @@ export function uploadInfo({ name, type, size }, kind) {
 
 // Only variants explicitly used on the page are eligible for a public request.
 // Choosing a video poster alone never publishes the video or its audio.
-export function uploadReferences(content) {
+export function uploadReferences(content, { publicOnly = false } = {}) {
+  // A hidden section keeps its choices in the library and during validation,
+  // but cannot make an otherwise private file eligible for public delivery.
+  const include = id => !publicOnly || !content.look?.sections?.some(item => item.id === id && !item.show)
   const refs = new Map()
   function add(id, variant) {
     if (!isUpload(id)) return
     if (!refs.has(id)) refs.set(id, new Set())
     refs.get(id).add(variant)
   }
-  for (const item of [...content.hero.photos, ...content.about.photos]) add(item.image, 'image')
-  for (const item of [content.classes.sculptMedia, ...content.brand.posts]) {
+  function card(item, variant = 'video') {
     add(item.image, 'image')
-    add(item.video, 'video')
+    add(item.video, variant)
   }
-  add(content.classes.eventMedia.image, 'image')
-  add(content.classes.eventMedia.video, 'silent')
+  for (const item of content.hero.photos) add(item.image, 'image')
+  if (include('about')) for (const item of content.about.photos) add(item.image, 'image')
+  if (include('brands')) for (const item of content.brand.posts) card(item)
+  if (include('classes')) {
+    card(content.classes.sculptMedia)
+    card(content.classes.eventMedia, 'silent')
+  }
   return refs
 }
 

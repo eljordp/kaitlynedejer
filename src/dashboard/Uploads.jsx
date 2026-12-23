@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { mediaImage, mediaThumb, mediaVideo } from '../media-url.js'
+import { mediaImage, mediaVideo } from '../media-url.js'
 import { formats } from '../upload-model.js'
 import { Icon } from './Controls'
 import { useUploads } from './useUploads'
@@ -55,7 +55,7 @@ function UploadRow({ item, preview }) {
   const busy = pending(item)
   const transferring = item.status === 'uploading'
   return <li className="ce-upload-row">
-    {ready ? <img loading="lazy" src={mediaThumb(item.id)} alt="" /> :
+    {ready ? <img loading="lazy" src={mediaImage(item.id, 'thumb')} alt="" /> :
       <div className="ce-upload-icon"><Icon name={busy ? 'up' : 'close'} /></div>}
     <div className="ce-upload-info">
       <strong title={item.name}>{item.name}</strong>

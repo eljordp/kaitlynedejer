@@ -14,7 +14,7 @@ async function publishedOwner(id, variant) {
   if (!row?.owner_id) return null
   // Ignore both private snapshots. A poster may be used without its movie.
   const { settings } = readHistory(row)
-  return uploadReferences(settings.content).get(id)?.has(variant) ? row.owner_id : null
+  return uploadReferences(settings.content, { publicOnly: true }).get(id)?.has(variant) ? row.owner_id : null
 }
 
 export default async function asset(req, res) {

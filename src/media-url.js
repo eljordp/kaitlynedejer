@@ -9,6 +9,5 @@ function source(stem, variant, ext) {
   return '/api/asset?id=' + stem + '&variant=' + variant + (privateView ? '&draft=1' : '')
 }
 
-export const mediaImage = stem => source(stem, 'image', 'jpg')
-export const mediaThumb = stem => source(stem, 'thumb', 'jpg')
+export const mediaImage = (stem, size) => source(stem, size === 'thumb' ? 'thumb' : 'image', 'jpg')
 export const mediaVideo = (stem, silent = false) => source(stem, silent ? 'silent' : 'video', 'mp4')

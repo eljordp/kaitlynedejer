@@ -1,8 +1,8 @@
 import { useId, useRef, useState } from 'react'
 import { brandLists, defaultContent, fields, formatViews, limits, mediaOptions, validatePost } from '../editor-model.js'
-import { mediaImage, mediaThumb } from '../media-url.js'
-import { isUpload } from '../upload-model.js'
+import { mediaImage } from '../media-url.js'
 import { Editor, Heading, Icon } from './Controls'
+import { isUpload } from '../upload-model.js'
 import { UploadHistory, UploadTools } from './Uploads'
 import { useUploads } from './useUploads'
 import './content-editor.css'
@@ -96,7 +96,7 @@ function assetName(id, uploads) {
   return names[id] || id.replaceAll('-', ' ').replace(/\b[a-z]/g, c => c.toUpperCase())
 }
 function Thumb({ image, alt = '', x = 50, y = 50, full = false }) {
-  return <img loading="lazy" src={full ? mediaImage(image) : mediaThumb(image)}
+  return <img loading="lazy" src={mediaImage(image, full ? 'image' : 'thumb')}
     alt={alt} style={{ objectPosition: x + '% ' + y + '%' }} />
 }
 

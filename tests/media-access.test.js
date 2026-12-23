@@ -147,6 +147,20 @@ test('draft, publish and restore reject foreign, unavailable and mismatched IDs 
   }
 })
 
+test('hidden sections retain selections without authorizing playback, even with a shared poster', () => {
+  const { content } = video()
+  content.brand.posts[0].video = id
+  content.about.photos[0].image = id
+  content.look = { sections: ['classes', 'about', 'brands'].map(id => ({ id, show: false })) }
+  const visible = () => uploadReferences(content, { publicOnly: true }).get(id)
+  assert.equal(visible(), undefined)
+  assert.deepEqual(uploadReferences(content).get(id), new Set(['image', 'video', 'silent']))
+  content.hero.photos[0].image = id
+  assert.deepEqual(visible(), new Set(['image']))
+  content.look.sections[0].show = true
+  assert.deepEqual(visible(), new Set(['image', 'silent']))
+})
+
 test('single byte ranges, suffixes, malformed and out of bounds requests', async () => {
   assert.deepEqual(byteRange('bytes=0-1', 90), { start: 0, end: 1 })
   assert.deepEqual(byteRange('bytes=5-', 90), { start: 5, end: 89 })
