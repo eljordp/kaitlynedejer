@@ -186,3 +186,92 @@ test('format, byte limits, and URL generation keep private paths and user URLs o
   assert.equal(mediaVideo(id, true), '/api/asset?id=' + id + '&variant=silent')
   assert.equal(mediaVideo('sculpt-class'), '/video/sculpt-class.mp4')
 })
+
+test('only the exact canonical asset query reaches storage', async () => {
+  for (const query of [
+    '', 'id=' + id, 'variant=video&id=' + id, 'id=' + id + '&variant=video&',
+    'id=' + id + '&variant=video&anything', 'id=' + id + '&variant=video&v=42',
+    'id=' + id + '&variant=video&draft=0', 'id=' + id + '&variant=video&draft=1&draft=1',
+    'id=' + id + '&variant=video&variant=video', 'id=' + id + '&draft=1&variant=video',
+    'id=' + id + '&variant=%76ideo', 'id=' + id.replace('-', '%2D') + '&variant=video',
+    'id=' + id + '&variant=video&&draft=1', 'id=' + id + '&variant=video&draft=%31',
+    'id=' + id + '&variant=video&id=' + id, 'id=' + id + '&VARIANT=video',
+  ]) {
+    const result = await route(asset, { url: '/api/asset?' + query })
+    assert.equal(result.statusCode, 404, query)
+    assert.equal(result.headers['Cache-Control'], 'private, no-store')
+  }
+  assert.equal(fetch.mock.callCount(), 0)
+})
+
+test('warm public seeks reuse published metadata only, expire promptly and never share-cache a 206', async t => {
+  const settings = video()
+  const clip = 'upload-' + randomUUID()
+  const head = (variant, extra, headers) => route(asset, {
+    method: 'HEAD', url: '/api/asset?id=' + clip + '&variant=' + variant + extra,
+  }, headers)
+  settings.content.classes.sculptMedia.video = clip
+  settings.content.classes.eventMedia.video = clip
+  database({ settings, files: [{ ...record, id: clip }] })
+  const start = Date.now()
+  const clock = t.mock.method(Date, 'now', () => start)
+  const probe = await head('video', '', { range: 'bytes=0-1' })
+  assert.equal(probe.statusCode, 206)
+  assert.equal(probe.headers['Vercel-CDN-Cache-Control'], 'no-store')
+  assert.match(probe.headers['Cache-Control'], /^private,/)
+  assert.equal(fetch.mock.callCount(), 2)
+  const seek = await head('video', '', { range: 'bytes=20-40', 'if-range': probe.headers.ETag })
+  assert.equal(seek.statusCode, 206)
+  assert.equal(seek.headers['Content-Length'], 21)
+  assert.equal(fetch.mock.callCount(), 2)
+  const different = await head('video', '', { range: 'bytes=20-40', 'if-range': '"previous"' })
+  assert.equal(different.statusCode, 200)
+  assert.equal(different.headers['Content-Length'], 100)
+  assert.equal((await head('video', '&draft=1', { range: 'bytes=0-1' })).statusCode, 404)
+  assert.equal(fetch.mock.callCount(), 2)
+  assert.equal((await head('silent', '', { range: 'bytes=0-1' })).statusCode, 206)
+  assert.equal(fetch.mock.callCount(), 4)
+  database()
+  clock.mock.mockImplementation(() => start + 31000)
+  assert.equal((await head('video', '', { range: 'bytes=0-1' })).statusCode, 404)
+})
+
+test('200 ready thumbnails use a single session check, pin check and records query', async () => {
+  const files = Array.from({ length: 200 }, () => ({ ...record, id: 'upload-' + randomUUID() }))
+  database({ files })
+  const cookie = '__Host-dashboard=owner.test'
+  const library = await route(uploads, {}, { cookie })
+  assert.equal(library.body.items.length, 200)
+  assert.equal(fetch.mock.callCount(), 3)
+  for (const item of library.body.items) {
+    assert.ok(item.thumbnail)
+    const url = mediaImage(item.id, 'thumb') + '&draft=1'
+    const result = await route(asset, { method: 'HEAD', url }, { cookie, 'x-media-thumbnail': item.thumbnail })
+    assert.equal(result.statusCode, 200)
+    assert.equal(result.headers['Content-Length'], 20)
+    assert.equal(result.headers['Cache-Control'], 'private, no-store')
+  }
+  assert.equal(fetch.mock.callCount(), 3)
+})
+
+test('thumbnail grants expire, cannot cross sessions, ids or variants, and never authorize a pending file', async t => {
+  const cookie = '__Host-dashboard=owner.test'
+  database({ files: [record, { ...record, id: 'upload-' + randomUUID(), status: 'processing' }] })
+  const [ready, pending] = (await route(uploads, {}, { cookie })).body.items
+  assert.equal(pending.thumbnail, undefined)
+  const headers = { cookie, 'x-media-thumbnail': ready.thumbnail }
+  assert.equal((await head('thumb', '', headers)).statusCode, 404)
+  assert.equal((await head('video', '&draft=1', headers)).statusCode, 404)
+  assert.equal((await head('image', '&draft=1', headers)).statusCode, 404)
+  assert.equal((await head('thumb', '&draft=1', { ...headers, cookie: '' })).statusCode, 404)
+  assert.equal((await head('thumb', '&draft=1', { ...headers, cookie: '__Host-dashboard=other' })).statusCode, 404)
+  assert.equal((await head('thumb', '&draft=1', { ...headers, origin: 'https://elsewhere.invalid' })).statusCode, 404)
+  const forged = ready.thumbnail.replace('.3.20.', '.2.20.')
+  assert.notEqual(forged, ready.thumbnail)
+  assert.equal((await head('thumb', '&draft=1', { cookie, 'x-media-thumbnail': forged })).statusCode, 404)
+  assert.equal((await route(asset, { method: 'HEAD', url: mediaImage(pending.id, 'thumb') + '&draft=1' }, headers)).statusCode, 404)
+  const late = Date.now() + 301000
+  t.mock.method(Date, 'now', () => late)
+  assert.equal((await head('thumb', '&draft=1', headers)).statusCode, 404)
+  assert.equal(fetch.mock.callCount(), 3)
+})

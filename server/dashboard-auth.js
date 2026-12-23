@@ -13,7 +13,7 @@ export function adminEmail() {
   return env.ADMIN_EMAIL?.trim().toLowerCase()
 }
 
-function cookie(req) {
+export function dashboardSession(req) {
   const prefix = cookieName + '='
   const pair = req.headers?.cookie?.split(/;\s*/).find(item => item.startsWith(prefix))
   const token = pair?.slice(prefix.length)
@@ -35,7 +35,7 @@ function verifiedOwner(user) {
 }
 
 export async function authenticatedOwner(req) {
-  const accessToken = cookie(req)
+  const accessToken = dashboardSession(req)
   if (!accessToken) throw new RequestError(401, signInMessage)
   // Validate with Auth on every request. Never trust a decoded browser token.
   const response = await supabaseRequest('/auth/v1/user', { accessToken })
@@ -116,7 +116,7 @@ async function verify(res, email, code) {
 export async function handleSignIn(req, res, input) {
   const { action, email, code } = input
   if (action === 'logout') {
-    const accessToken = cookie(req)
+    const accessToken = dashboardSession(req)
     setSession(res, '', 0)
     if (accessToken) {
       // Clear this browser even if the provider is unavailable or the token already expired.

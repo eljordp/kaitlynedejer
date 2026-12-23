@@ -8,8 +8,9 @@ const owner = randomUUID()
 const other = randomUUID()
 const hour = 3600000
 const path = 'm2/rehearsal/' + owner + '/records.json'
+const quotaPath = 'm2/rehearsal/quota/dpl_review.json'
 const config = {
-  VERCEL_ENV: 'preview', MEDIA_REHEARSAL: '1', EDITOR_REHEARSAL: '1',
+  VERCEL_ENV: 'preview', VERCEL_DEPLOYMENT_ID: 'dpl_review', MEDIA_REHEARSAL: '1', EDITOR_REHEARSAL: '1',
   BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_rehearsal_example',
   SUPABASE_URL: 'https://example.invalid', SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_example',
 }
@@ -33,8 +34,10 @@ beforeEach(t => {
 
 // Use the installed SDK against an in-memory origin, including its actual
 // conditional write headers and conflict handling. Never contact a live store.
-function preview() {
+function preview(browsers = [owner, other]) {
   const blobs = new Map()
+  const paths = new Set([quotaPath, 'm2/rehearsal/quota/dpl_next.json',
+    ...browsers.map(browser => 'm2/rehearsal/' + browser + '/records.json')])
   let revision = 0
   fetch.mock.mockImplementation(async (input, options) => {
     const url = new URL(input)
@@ -53,7 +56,7 @@ function preview() {
     assert.equal(headers.get('x-add-random-suffix'), '0')
     assert.equal(headers.get('x-ttl-days'), '7')
     const key = url.searchParams.get('pathname')
-    assert.ok([path, 'm2/rehearsal/' + other + '/records.json'].includes(key))
+    assert.ok(paths.has(key))
     const prior = blobs.get(key)
     const match = headers.get('x-if-match')
     assert.equal(headers.get('x-allow-overwrite'), match ? '1' : '0')
@@ -74,6 +77,7 @@ test('rehearsal needs explicit preview access and never falls through to a confi
   const row = upload()
   for (const override of [
     { MEDIA_REHEARSAL: '' }, { BLOB_READ_WRITE_TOKEN: '' },
+    { VERCEL_DEPLOYMENT_ID: '' }, { VERCEL_DEPLOYMENT_ID: '../site' },
     { VERCEL_ENV: 'development' }, { VERCEL_ENV: 'production' },
   ]) {
     Object.assign(env, config, override)
@@ -119,25 +123,32 @@ test('concurrent reservations survive first creation and one CAS wins on the sam
   assert.deepEqual(await findRecord(owner, later.id), later)
 })
 
-test('a missing ETag or corrupt snapshot can never cause an unconditional overwrite', async () => {
+test('missing or weak ETags and corrupt snapshots block writes to either private blob', async () => {
   const blobs = preview()
   const row = await reserveRecord(owner, upload())
-  const blob = blobs.get(path)
-  blob.etag = ''
-  await assert.rejects(reserveRecord(owner, upload()), /Invalid media snapshot/)
-  blob.etag = '"2"'
-  blob.entries = [{}]
-  await assert.rejects(replaceRecord(owner, row, next(row, 'cancelled')), /Invalid media snapshot/)
-  assert.equal(fetch.mock.calls.filter(call => call.arguments[1].method === 'PUT').length, 1)
+  for (const key of [path, quotaPath]) {
+    const blob = blobs.get(key)
+    for (const etag of ['', 'W/"2"', '*']) {
+      blobs.set(key, { ...blob, etag })
+      await assert.rejects(reserveRecord(owner, upload()), /Invalid media snapshot/)
+    }
+    blobs.set(key, { ...blob, entries: [{}] })
+    await assert.rejects(reserveRecord(owner, upload()), /Invalid media snapshot/)
+    blobs.set(key, blob)
+  }
+  assert.equal(fetch.mock.calls.filter(call => call.arguments[1].method === 'PUT').length, 2)
+  blobs.get(quotaPath).entries = [{}]
+  assert.ok(await replaceRecord(owner, row, next(row, 'cancelled')))
 })
 
 test('four active slots are atomic across tabs and expire without erasing a reservation', async t => {
-  preview()
+  const blobs = preview()
   let now = Date.now()
   t.mock.method(Date, 'now', () => now)
   const results = await Promise.allSettled(Array.from({ length: 5 }, () => reserveRecord(owner, upload())))
   assert.equal(results.filter(result => result.status === 'fulfilled').length, 4)
   assert.equal(results.find(result => result.status === 'rejected').reason.status, 429)
+  assert.equal(blobs.get(quotaPath).entries.length, 4)
   const [a, b] = await listRecords(owner)
   await replaceRecord(owner, a, next(a, 'queued'))
   now += hour / 4
@@ -151,25 +162,65 @@ test('four active slots are atomic across tabs and expire without erasing a rese
   assert.equal((await listRecords(owner)).length, 8)
 })
 
-test('cancellations and failures count toward both rolling limits until 24 hours elapse', async t => {
-  preview()
+test('a fresh browser cannot reset byte usage, and starts expire individually after 24 hours', async t => {
+  const blobs = preview()
   let now = Date.now()
   t.mock.method(Date, 'now', () => now)
-  for (let i = 0; i < 4; i++) {
-    const row = await reserveRecord(owner, upload({ bytes: 250000000 }))
+  for (let i = 0; i < 3; i++) {
+    const row = await reserveRecord(owner, upload({ bytes: 250_000_000 }))
     await replaceRecord(owner, row, next(row, 'cancelled'))
+    now += hour
   }
+  const results = await Promise.allSettled([owner, other].map(user =>
+    reserveRecord(user, upload({ bytes: 250_000_000 }))))
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1)
+  assert.equal(results.find(result => result.status === 'rejected').reason.status, 429)
+  await assert.rejects(reserveRecord(other, upload({ bytes: 1 })), /24-hour/)
+  now += 21 * hour
+  await reserveRecord(other, upload({ bytes: 250_000_000 }))
   await assert.rejects(reserveRecord(owner, upload({ bytes: 1 })), /24-hour/)
-  now += 24 * hour
-  for (let i = 0; i < 40; i++) {
+  assert.equal(blobs.get(quotaPath).entries.length, 4)
+})
+
+test('concurrent starts in different libraries share the last slot only on their own deployment', async t => {
+  const blobs = preview()
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  for (let i = 0; i < 39; i++) {
     const row = await reserveRecord(owner, upload())
     await replaceRecord(owner, row, next(row, 'failed'))
   }
+  const results = await Promise.allSettled([owner, other].map(user => reserveRecord(user, upload())))
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1)
+  assert.equal(results.find(result => result.status === 'rejected').reason.status, 429)
+  const starts = blobs.get(quotaPath).entries
+  assert.equal(starts.length, 40)
+  assert.deepEqual(Object.keys(starts[0]).sort(), ['bytes', 'id', 'started'])
+  assert.equal((await listRecords(owner)).length + (await listRecords(other)).length, 40)
   await assert.rejects(reserveRecord(owner, upload()), /24-hour/)
+  await assert.rejects(reserveRecord(other, upload()), /24-hour/)
+  env.VERCEL_DEPLOYMENT_ID = 'dpl_next'
   assert.ok(await reserveRecord(other, upload()))
+  env.VERCEL_DEPLOYMENT_ID = config.VERCEL_DEPLOYMENT_ID
+  await assert.rejects(reserveRecord(other, upload()), /24-hour/)
   now += 24 * hour
   assert.deepEqual(await listRecords(owner), [])
   assert.ok(await reserveRecord(owner, upload()))
+})
+
+test('a burst of 41 first visits claims exactly 40 starts without mixing private libraries', async () => {
+  const browsers = Array.from({ length: 41 }, () => randomUUID())
+  const blobs = preview(browsers)
+  const rows = browsers.map(() => upload())
+  const results = await Promise.allSettled(browsers.map((browser, i) => reserveRecord(browser, rows[i])))
+  const saved = results.filter(result => result.status === 'fulfilled')
+  assert.equal(saved.length, 40)
+  assert.equal(results.find(result => result.status === 'rejected').reason.status, 429)
+  const ids = blobs.get(quotaPath).entries.map(entry => entry.id)
+  assert.deepEqual(ids.sort(), saved.map(result => result.value.id).sort())
+  for (const [i, browser] of browsers.entries()) {
+    assert.deepEqual(await listRecords(browser), ids.includes(rows[i].id) ? [rows[i]] : [])
+  }
 })
 
 test('library capacity includes active reservations and protects older ready assets', async () => {

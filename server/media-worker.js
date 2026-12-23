@@ -1,7 +1,6 @@
 import { createReadStream, createWriteStream } from 'node:fs'
-import { mkdtemp, rm, stat } from 'node:fs/promises'
+import { rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { tmpdir } from 'node:os'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { setTimeout as pause } from 'node:timers/promises'
@@ -12,8 +11,15 @@ import { outputKey, variantType } from './media-files.js'
 import { validJob } from './media-queue.js'
 import { findRecord, replaceRecord } from './media-records.js'
 import { transferWindow, leaseWindow } from './media-jobs.js'
+import { withScratch, WorkerBusy } from './media-scratch.js'
 
 export class AwaitingTransfer extends Error {}
+
+export function retryMediaJob(error, metadata) {
+  // Waiting for the local slot or the phone does not use a processing attempt.
+  if (error instanceof WorkerBusy || error instanceof AwaitingTransfer) return { afterSeconds: 60 }
+  return metadata.deliveryCount >= 5 ? { acknowledge: true } : { afterSeconds: 30 }
+}
 
 const handlers = {
   read: findRecord, replace: replaceRecord, get, put, convert,
@@ -56,7 +62,10 @@ async function download(deps, initial, path, options, file, owner, claimed) {
 // Output paths are versioned too, so stale workers cannot overwrite a retry.
 export async function processUpload(message, deps = handlers) {
   if (!validJob(message)) return
-  const { owner, id, version } = message
+  return withScratch(dir => processInScratch(message, deps, dir))
+}
+
+async function processInScratch({ owner, id, version }, deps, dir) {
   const row = await deps.read(owner, id)
   if (!row) return
   const overdue = Date.now() - Date.parse(row.updatedAt) > leaseWindow
@@ -86,10 +95,8 @@ export async function processUpload(message, deps = handlers) {
   try { accepted = await deps.replace(owner, row, claimed) }
   finally { if (!accepted) await source.stream.cancel() }
   if (!accepted) return
-  let dir
   let stage = 'transfer'
   try {
-    dir = await mkdtemp(join(tmpdir(), 'media-'))
     const file = join(dir, 'source')
     if (!await download(deps, source, path, options, file, owner, claimed)) return
     stage = 'conversion'
@@ -133,7 +140,5 @@ export async function processUpload(message, deps = handlers) {
       status: 'failed', retryable: !invalid,
       error: stage === 'conversion' ? 'Couldn’t process this file. ' + hint : 'Processing stopped. Please try again.',
     }))
-  } finally {
-    if (dir) await rm(dir, { recursive: true, force: true })
   }
 }

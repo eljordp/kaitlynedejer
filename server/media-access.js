@@ -1,7 +1,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { Buffer } from 'node:buffer'
 import { env } from 'node:process'
-import { authenticatedOwner } from './dashboard-auth.js'
+import { authenticatedOwner, dashboardSession } from './dashboard-auth.js'
 import { databaseConfigured, databaseRows, RequestError } from './dashboard.js'
 import { isRehearsal } from './editor-mode.js'
 import { uuidPattern } from '../src/settings-history.js'
@@ -26,13 +26,41 @@ export function matches(signature, expected) {
     timingSafeEqual(Buffer.from(signature), Buffer.from(expected))
 }
 
+function session(req) {
+  if (!mediaReview()) return dashboardSession(req)
+  return (req.headers.cookie || '').split(';').map(s => s.trim())
+    .find(s => s.startsWith(cookieName + '='))?.slice(cookieName.length + 1)
+}
+
+// Only mint these while listing a pinned owner's ready items. A grant is
+// useless without that very same HttpOnly session, including after sign-out.
+export function thumbnailGrant(req, owner, row) {
+  const binding = session(req)
+  const size = row.sizes?.thumb
+  if (!binding || row.status !== 'ready' || !Number.isSafeInteger(row.outputVersion) ||
+    !Number.isSafeInteger(size) || size < 1) return undefined
+  const fields = [owner, row.outputVersion, size, Date.now() + 5 * 60_000].join('.')
+  return fields + '.' + sign('thumb', [binding, row.id, fields])
+}
+
+export function authorizedThumbnail(req, id) {
+  const binding = session(req)
+  const grant = req.headers['x-media-thumbnail']
+  if (!binding || typeof grant !== 'string' || grant.length > 170) return null
+  const fields = grant.slice(0, grant.lastIndexOf('.'))
+  const [owner, version, size, expires] = fields.split('.')
+  const mac = grant.slice(fields.length + 1)
+  if (!uuidPattern.test(owner) || !(Number(expires) > Date.now()) ||
+    !matches(mac, sign('thumb', [binding, id, fields]))) return null
+  return { owner, row: { id, status: 'ready', outputVersion: Number(version), sizes: { thumb: Number(size) } } }
+}
+
 export async function mediaOwner(req, res, create = false) {
   if (!mediaEnabled()) throw new RequestError(503, 'Uploads are not configured.')
   if (mediaReview()) {
     // Only enabled on the separate, deployment-protected review project.
     // One private library per browser. Never consult the production account.
-    const value = (req.headers.cookie || '').split(';').map(s => s.trim()).find(s => s.startsWith(cookieName + '='))
-    const [owner, expires, mac] = (value?.slice(cookieName.length + 1) || '').split('.')
+    const [owner, expires, mac] = (session(req) || '').split('.')
     if (uuidPattern.test(owner) && Number(expires) > Date.now() &&
       matches(mac, sign('browser', [owner, expires]))) return owner
     if (!create) throw new RequestError(401, 'Reopen the dashboard to start a review session.')

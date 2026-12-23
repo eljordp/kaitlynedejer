@@ -1,3 +1,4 @@
+import { mediaImage } from '../media-url.js'
 import { isUpload, uploadInfo } from '../upload-model.js'
 
 async function request(body) {
@@ -36,6 +37,8 @@ export function createLibrary(api = request, send = transfer) {
   const files = new Map()
   const active = new Map()
   const retrying = new Map()
+  const thumbs = new Map()
+  let renewing
   function emit(patch) {
     snapshot = { ...snapshot, ...patch }
     listeners.forEach(listener => listener())
@@ -84,6 +87,41 @@ export function createLibrary(api = request, send = transfer) {
       if (version === revision) emit({ loading: false, error: error.status === 401
         ? 'Your session ended. Refresh the dashboard to sign in again.' : 'Couldn’t refresh your uploads. Try again.' })
     }
+  }
+
+  // One private library read authorizes its ready thumbnails. When a grant
+  // expires while the page is open, renew the list once for all visible rows.
+  async function readThumb(id) {
+    let item = lookup(id)
+    if (item?.status !== 'ready') return null
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (item?.thumbnail) {
+        const response = await fetch(mediaImage(id, 'thumb'), {
+          credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+          headers: { 'X-Media-Thumbnail': item.thumbnail }, signal: AbortSignal.timeout(20000),
+        })
+        if (response.ok && response.headers.get('content-type') === 'image/jpeg') return response.blob()
+        if (response.status !== 404) return null
+      }
+      if (attempt || !lookup(id)) break
+      if (lookup(id)?.thumbnail === item?.thumbnail) {
+        renewing ??= refresh().finally(() => { renewing = null })
+        await renewing
+      }
+      item = lookup(id)
+    }
+    return null
+  }
+
+  function thumbnail(id) {
+    if (!thumbs.has(id)) {
+      const task = readThumb(id).catch(() => null).then(blob => {
+        if (!blob && thumbs.get(id) === task) thumbs.delete(id)
+        return blob
+      })
+      thumbs.set(id, task)
+    }
+    return thumbs.get(id)
   }
 
   async function run(localId, file, info) {
@@ -196,12 +234,14 @@ export function createLibrary(api = request, send = transfer) {
 
   return {
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) },
-    getSnapshot: () => snapshot, refresh, add, cancel, retry,
+    getSnapshot: () => snapshot, refresh, add, cancel, retry, thumbnail,
     stop() {
       revision++
       for (const controller of active.values()) controller.abort()
       active.clear()
       retrying.clear()
+      thumbs.clear()
+      renewing = null
       files.clear()
       snapshot = { loading: true, available: false, items: [], error: '' }
     },

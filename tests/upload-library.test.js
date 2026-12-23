@@ -237,3 +237,29 @@ test('a list requested before an upload starts cannot hide a newly completed fil
   await pending
   assert.equal(lib.find(key).status, 'ready')
 })
+
+test('thumbnail loads share bytes and renew expired grants in a single private list request', async t => {
+  const ids = ['upload-' + crypto.randomUUID(), 'upload-' + crypto.randomUUID()]
+  let lists = 0
+  const library = createLibrary(async () => {
+    lists++
+    return { available: true, items: ids.map(id => ({ id, status: 'ready', thumbnail: 'grant-' + lists })) }
+  })
+  await library.refresh()
+  const request = t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    assert.equal(opts.credentials, 'same-origin')
+    assert.equal(opts.cache, 'no-store')
+    assert.ok(ids.some(id => url === '/api/asset?id=' + id + '&variant=thumb'))
+    if (opts.headers['X-Media-Thumbnail'] === 'grant-1') return new Response(null, { status: 404 })
+    return new Response('jpeg', { headers: { 'Content-Type': 'image/jpeg' } })
+  })
+  const [first, same, other] = await Promise.all([ids[0], ids[0], ids[1]].map(library.thumbnail))
+  assert.equal(await first.text(), 'jpeg')
+  assert.equal(await other.text(), 'jpeg')
+  assert.equal(first, same)
+  assert.equal(lists, 2)
+  assert.equal(await library.thumbnail(ids[0]), first)
+  assert.equal(request.mock.callCount(), 4)
+  library.stop()
+  assert.equal(await library.thumbnail(ids[0]), null)
+})

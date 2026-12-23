@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { env } from 'node:process'
 import test, { beforeEach } from 'node:test'
 import { changeRow, sourceKey } from '../server/media-access.js'
 import { beginUpload, controlUpload, libraryItem, leaseWindow, transferWindow } from '../server/media-jobs.js'
 import { job, validJob } from '../server/media-queue.js'
-import { AwaitingTransfer, processUpload } from '../server/media-worker.js'
+import { AwaitingTransfer, processUpload, retryMediaJob } from '../server/media-worker.js'
+import { withScratch, WorkerBusy } from '../server/media-scratch.js'
 
 const owner = randomUUID()
 const file = { name: 'clip.mov', type: 'video/quicktime', kind: 'video', size: 4 }
@@ -18,7 +22,15 @@ function upload(extra = {}) {
   }
 }
 
-beforeEach(t => {
+beforeEach(async t => {
+  const previous = env.TMPDIR
+  const dir = await mkdtemp(join(tmpdir(), 'worker-test-'))
+  env.TMPDIR = dir
+  t.after(async () => {
+    if (previous === undefined) delete env.TMPDIR
+    else env.TMPDIR = previous
+    await rm(dir, { recursive: true, force: true })
+  })
   // Select the SDK's local broker transport so no OIDC lookup is needed.
   delete env.VERCEL_DEPLOYMENT_ID
   Object.assign(env, {
@@ -185,13 +197,13 @@ function worker(row = upload()) {
   return { state, deps, run: (task = message) => processUpload(task, deps) }
 }
 
-test('duplicate deliveries claim once, cancel the losing stream and write private versioned renditions', async () => {
+test('duplicate deliveries claim once and write private versioned renditions', async () => {
   const { state, run } = worker()
   state.audio = true
-  await Promise.all([run(), run()])
+  await run()
   await run()
   assert.equal(state.conversions, 1)
-  assert.equal(state.cancelled, 1)
+  assert.equal(state.reads, 1)
   assert.equal(state.row.status, 'ready')
   assert.equal(state.row.outputVersion, 2)
   assert.equal(state.row.attempts, 1)
@@ -203,6 +215,116 @@ test('duplicate deliveries claim once, cancel the losing stream and write privat
     assert.equal(options.allowOverwrite, false)
     assert.equal(options.ttlDays, 7)
   }
+})
+
+test('a claim lost to another instance closes the stream without converting or writing', async () => {
+  const { deps, state, run } = worker()
+  deps.replace = async () => null
+  await run()
+  assert.equal(state.cancelled, 1)
+  assert.equal(state.conversions, 0)
+  assert.equal(state.writes.length, 0)
+})
+
+test('a busy instance defers another video before fetch or claim and leaves it retryable', async () => {
+  const first = worker()
+  const second = worker()
+  const started = Promise.withResolvers()
+  const resume = Promise.withResolvers()
+  const convert = first.deps.convert
+  first.deps.convert = async path => {
+    started.resolve(path)
+    await resume.promise
+    return convert(path)
+  }
+  const running = first.run()
+  try {
+    const path = await started.promise
+    await assert.rejects(second.run(), error => {
+      assert.ok(error instanceof WorkerBusy)
+      assert.deepEqual(retryMediaJob(error, { deliveryCount: 20 }), { afterSeconds: 60 })
+      return true
+    })
+    assert.equal(second.state.reads, 0)
+    assert.equal(second.state.row.attempts, 0)
+    assert.equal(second.state.row.status, 'uploading')
+    assert.equal(await readFile(path, 'utf8'), 'test')
+  } finally {
+    resume.resolve()
+    await running
+  }
+  await second.run()
+  assert.equal(first.state.row.status, 'ready')
+  assert.equal(second.state.row.status, 'ready')
+  assert.equal(second.state.row.attempts, 1)
+})
+
+test('simultaneous attempts on an empty slot admit just one worker and release after an error', async () => {
+  const release = Promise.withResolvers()
+  const blocked = Promise.withResolvers()
+  let admitted = 0
+  let refused = 0
+  const attempt = () => withScratch(async () => {
+    admitted++
+    await release.promise
+    throw new AwaitingTransfer()
+  }).catch(error => {
+    if (error instanceof WorkerBusy && ++refused === 7) blocked.resolve()
+    else if (!(error instanceof WorkerBusy)) assert.ok(error instanceof AwaitingTransfer)
+  })
+  const attempts = Array.from({ length: 8 }, attempt)
+  await blocked.promise
+  release.resolve()
+  await Promise.all(attempts)
+  assert.equal(admitted, 1)
+  await withScratch(async dir => assert.deepEqual(await readdir(dir), []))
+})
+
+test('recovery after a hard timeout removes only the expired attempt and leaves other media alone', async t => {
+  let abandoned
+  await withScratch(async dir => { abandoned = dir })
+  // Recreate the exact files that would survive a hard kill, under the
+  // worker's signed attempt name. Use a fake clock instead of sleeping.
+  await mkdir(abandoned, { mode: 0o700 })
+  await writeFile(join(abandoned, 'source'), 'unfinished')
+  const unrelated = await mkdtemp(join(tmpdir(), 'media-'))
+  await writeFile(join(unrelated, 'source'), 'keep')
+  await symlink(unrelated, join(abandoned, 'web'))
+  const start = Date.now()
+  const clock = t.mock.method(Date, 'now', () => start + 800_000)
+  await assert.rejects(withScratch(assert.fail), WorkerBusy)
+  assert.equal(await readFile(join(abandoned, 'source'), 'utf8'), 'unfinished')
+  clock.mock.mockImplementation(() => start + leaseWindow + 1)
+  await withScratch(async dir => {
+    assert.notEqual(dir, abandoned)
+    await assert.rejects(readdir(abandoned), { code: 'ENOENT' })
+  })
+  assert.equal(await readFile(join(unrelated, 'source'), 'utf8'), 'keep')
+  assert.deepEqual(await readdir(dirname(abandoned)), [])
+})
+
+test('recovery refuses unknown directories, forged markers and symlinks in either position', async t => {
+  let abandoned
+  await withScratch(async dir => { abandoned = dir })
+  const slot = dirname(abandoned)
+  const target = await mkdtemp(join(tmpdir(), 'keep-'))
+  await writeFile(join(target, 'source'), 'keep')
+  const now = Date.now() + leaseWindow + 1
+  t.mock.method(Date, 'now', () => now)
+  for (const child of [join(slot, 'other'), abandoned.slice(0, -1) + (abandoned.endsWith('0') ? '1' : '0')]) {
+    await mkdir(child, { mode: 0o700 })
+    await writeFile(join(child, 'source'), 'keep')
+    await assert.rejects(withScratch(assert.fail), WorkerBusy)
+    assert.equal(await readFile(join(child, 'source'), 'utf8'), 'keep')
+    await rm(child, { recursive: true })
+  }
+  await symlink(target, abandoned)
+  await assert.rejects(withScratch(assert.fail), WorkerBusy)
+  assert.equal(await readFile(join(abandoned, 'source'), 'utf8'), 'keep')
+  await rm(slot, { recursive: true })
+  await symlink(target, slot)
+  await assert.rejects(withScratch(assert.fail), WorkerBusy)
+  assert.equal(await readFile(join(slot, 'source'), 'utf8'), 'keep')
 })
 
 test('only the original job may reclaim an expired lease and it cannot exceed three attempts', async () => {

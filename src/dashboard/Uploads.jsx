@@ -49,13 +49,48 @@ function statusText(item, inHistory) {
   }
 }
 
+// Native img requests cannot attach the session-bound library grant. Load
+// only nearby rows, sharing their JPEGs between the library and pickers.
+export function Thumbnail({ id, alt = '', style }) {
+  const ref = useRef(null)
+  const { thumbnail, items } = useUploads()
+  const ready = items.some(item => item.id === id && item.status === 'ready')
+  useEffect(() => {
+    if (!ready) return
+    const image = ref.current
+    let observer, url, disposed = false
+    async function load() {
+      observer?.disconnect()
+      const blob = await thumbnail(id)
+      if (!disposed && blob) {
+        url = URL.createObjectURL(blob)
+        image.src = url
+      }
+    }
+    if (typeof IntersectionObserver === 'undefined') void load()
+    else {
+      observer = new IntersectionObserver(entries => {
+        if (entries.some(entry => entry.isIntersecting)) void load()
+      }, { rootMargin: '250px' })
+      observer.observe(image)
+    }
+    return () => {
+      disposed = true
+      observer?.disconnect()
+      image.removeAttribute('src')
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [id, ready, thumbnail])
+  return <img ref={ref} alt={alt} style={style} />
+}
+
 function UploadRow({ item, preview }) {
   const { cancel, retry } = useUploads()
   const ready = item.status === 'ready'
   const busy = pending(item)
   const transferring = item.status === 'uploading'
   return <li className="ce-upload-row">
-    {ready ? <img loading="lazy" src={mediaImage(item.id, 'thumb')} alt="" /> :
+    {ready ? <Thumbnail id={item.id} /> :
       <div className="ce-upload-icon"><Icon name={busy ? 'up' : 'close'} /></div>}
     <div className="ce-upload-info">
       <strong title={item.name}>{item.name}</strong>

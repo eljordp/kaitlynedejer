@@ -10,6 +10,8 @@ const active = ['uploading', 'queued', 'processing']
 const statuses = [...active, 'ready', 'cancelled', 'failed']
 const hour = 3600000
 const day = 24 * hour
+const dailyFiles = 40
+const dailyBytes = 1_000_000_000
 
 function checkId(id) {
   if (!isUpload(id)) throw new RequestError(400, 'Invalid upload ID.')
@@ -31,10 +33,17 @@ function checkRow(row) {
 function rehearsalStore(owner) {
   if (typeof owner !== 'string' || !uuid.test(owner)) throw new RequestError(401, 'Sign in with the owner account.')
   if (isRehearsal(env) && env.VERCEL_ENV === 'preview' && env.MEDIA_REHEARSAL === '1' &&
-      env.BLOB_READ_WRITE_TOKEN?.trim()) {
+      env.BLOB_READ_WRITE_TOKEN?.trim() && /^[a-zA-Z0-9_-]+$/.test(env.VERCEL_DEPLOYMENT_ID ?? '')) {
+    const options = { access: 'private', token: env.BLOB_READ_WRITE_TOKEN.trim(), abortSignal: AbortSignal.timeout(8000) }
     return {
-      path: 'm2/rehearsal/' + owner + '/records.json',
-      options: { access: 'private', token: env.BLOB_READ_WRITE_TOKEN.trim(), abortSignal: AbortSignal.timeout(8000) },
+      path: 'm2/rehearsal/' + owner + '/records.json', options,
+      valid: entry => Number.isFinite(entry?.started) && Number.isFinite(entry.touched) && checkRow(entry.row),
+      // The deployment ID is server-supplied and stays fixed across aliases and fresh browser cookies.
+      quota: {
+        path: 'm2/rehearsal/quota/' + env.VERCEL_DEPLOYMENT_ID + '.json', options,
+        valid: entry => isUpload(entry?.id) && Number.isSafeInteger(entry.started) && entry.started >= 0 &&
+          Number.isSafeInteger(entry.bytes) && entry.bytes > 0,
+      },
     }
   }
   if (env.MEDIA_REHEARSAL === '1' || !databaseConfigured()) {
@@ -43,7 +52,7 @@ function rehearsalStore(owner) {
   return null
 }
 
-async function readSnapshot({ path, options }) {
+async function readSnapshot({ path, options, valid }) {
   // Never use a CDN copy for a conditional update.
   // Brotli responses have a weak ETag, which conditional writes reject.
   // Fetch the uncompressed representation to get the storage ETag.
@@ -51,8 +60,7 @@ async function readSnapshot({ path, options }) {
   if (!result) return { entries: [], etag: null }
   const etag = result.blob.etag
   const entries = await new Response(result.stream).json()
-  if (!etag || !Array.isArray(entries) ||
-      !entries.every(entry => Number.isFinite(entry?.started) && Number.isFinite(entry.touched) && checkRow(entry.row))) {
+  if (!etag || etag === '*' || /^W\//i.test(etag) || !Array.isArray(entries) || !entries.every(valid)) {
     throw new Error('Invalid media snapshot')
   }
   return { entries, etag }
@@ -84,15 +92,9 @@ export async function findRecord(owner, id) {
   return row ?? null
 }
 
-// Keep these limits in sync with supabase/media.sql. The storage clock owns
-// quota windows, even when a worker retries with an old copy of the record.
-function checkQuota(entries, row, reserve, now) {
-  if (reserve) {
-    const recent = entries.filter(entry => entry.started > now - day)
-    if (recent.length >= 40 || recent.reduce((sum, entry) => sum + entry.row.bytes, row.bytes) > 1000000000) {
-      return 'daily'
-    }
-  }
+// Keep the rehearsal limits in sync with supabase/media.sql. Active slots
+// and library capacity belong to a browser. Daily usage spans all browsers.
+function checkCapacity(entries, row, now) {
   const other = entries.filter(entry => entry.row.id !== row.id)
   // Match transferWindow and leaseWindow in media-jobs.js.
   const busy = other.filter(({ row, touched }) => active.includes(row.status) &&
@@ -103,20 +105,14 @@ function checkQuota(entries, row, reserve, now) {
   return null
 }
 
-async function writeSnapshot(store, version, row) {
+async function updateSnapshot(store, change, maxAttempts = 8) {
   const { path, options } = store
-  for (let attempt = 0; attempt < 8; attempt++) {
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const { entries, etag } = await readSnapshot(store)
-    const current = entries.find(entry => entry.row.id === row.id)
-    if ((current?.row.version ?? 0) !== version) return 'stale'
-    if (current && fixedFields.some(field => current.row[field] !== row[field])) return 'stale'
-    const now = Date.now()
-    const blocked = checkQuota(entries, row, version === 0, now)
-    if (blocked) return blocked
-    if (current) Object.assign(current, { row, touched: now })
-    else entries.push({ row, started: now, touched: now })
+    const next = await change(entries)
+    if (typeof next === 'string') return next
     try {
-      await put(path, JSON.stringify(entries), {
+      await put(path, JSON.stringify(next), {
         ...options, contentType: 'application/json', addRandomSuffix: false, ttlDays: 7,
         ...(etag ? { ifMatch: etag } : { allowOverwrite: false }),
       })
@@ -129,6 +125,46 @@ async function writeSnapshot(store, version, row) {
     }
   }
   throw new RequestError(409, 'The media library is busy. Try again.')
+}
+
+function reserveStart(quota, { id, bytes }) {
+  return updateSnapshot(quota, entries => {
+    const started = Date.now()
+    const recent = entries.filter(entry => entry.started > started - day)
+    if (recent.some(entry => entry.id === id)) return 'stale'
+    if (recent.length >= dailyFiles || recent.reduce((sum, entry) => sum + entry.bytes, bytes) > dailyBytes) {
+      return 'daily'
+    }
+    return [...recent, { id, started, bytes }]
+  }, dailyFiles + 1)
+}
+
+async function writeSnapshot(store, version, row) {
+  // Claim once before creating the browser record, even when a competing
+  // tab makes us retry that record. Never issue a ticket on a failed claim.
+  let reserved = false
+  const outcome = await updateSnapshot(store, async entries => {
+    const current = entries.find(entry => entry.row.id === row.id)
+    if ((current?.row.version ?? 0) !== version) return 'stale'
+    if (current && fixedFields.some(field => current.row[field] !== row[field])) return 'stale'
+    const now = Date.now()
+    const blocked = checkCapacity(entries, row, now)
+    if (blocked) return blocked
+    if (!current && !reserved) {
+      const claim = await reserveStart(store.quota, row)
+      if (claim !== 'saved') return claim
+      reserved = true
+    }
+    if (current) Object.assign(current, { row, touched: now })
+    else entries.push({ row, started: now, touched: now })
+    return entries
+  })
+  // A racing tab took the last local slot. Release only this unstarted
+  // reservation. An ambiguous storage failure must leave the charge intact.
+  if (reserved && (outcome === 'busy' || outcome === 'full')) {
+    await updateSnapshot(store.quota, entries => entries.filter(entry => entry.id !== row.id))
+  }
+  return outcome
 }
 
 async function writeDatabase(owner, version, row) {

@@ -1,5 +1,5 @@
 import { checkOrigin, jsonHeaders, readJson, RequestError, sendJson } from '../server/dashboard.js'
-import { mediaEnabled, mediaOwner } from '../server/media-access.js'
+import { mediaEnabled, mediaOwner, thumbnailGrant } from '../server/media-access.js'
 import { beginUpload, controlUpload, libraryItem } from '../server/media-jobs.js'
 import { listRecords } from '../server/media-records.js'
 
@@ -14,7 +14,9 @@ export default async function uploads(req, res) {
     if (!mediaEnabled() && req.method === 'GET') return sendJson(res, 200, { available: false, items: [] })
     const owner = await mediaOwner(req, res, req.method === 'GET')
     if (req.method === 'GET') {
-      const items = (await listRecords(owner)).map(libraryItem)
+      const items = (await listRecords(owner)).map(row => ({
+        ...libraryItem(row), thumbnail: thumbnailGrant(req, owner, row),
+      }))
       return sendJson(res, 200, { available: true, items })
     }
     const input = await readJson(req, 4096)

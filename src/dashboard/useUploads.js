@@ -35,5 +35,5 @@ export function useUploadLibrary(enabled) {
     return () => window.removeEventListener('beforeunload', warn)
   }, [uploading, enabled])
 
-  return { ...state, refresh: library.refresh, add: library.add, cancel: library.cancel, retry: library.retry }
+  return { ...state, thumbnail: library.thumbnail, refresh: library.refresh, add: library.add, cancel: library.cancel, retry: library.retry }
 }

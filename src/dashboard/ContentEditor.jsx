@@ -4,7 +4,7 @@ import { defaultPalette, palettes } from '../palettes.js'
 import { mediaImage } from '../media-url.js'
 import { Editor, Heading, Icon } from './Controls'
 import { isUpload } from '../upload-model.js'
-import { UploadHistory, UploadTools } from './Uploads'
+import { Thumbnail, UploadHistory, UploadTools } from './Uploads'
 import { useUploads } from './useUploads'
 import './content-editor.css'
 
@@ -97,8 +97,9 @@ function assetName(id, uploads) {
   return names[id] || id.replaceAll('-', ' ').replace(/\b[a-z]/g, c => c.toUpperCase())
 }
 function Thumb({ image, alt = '', x = 50, y = 50, full = false }) {
-  return <img loading="lazy" src={mediaImage(image, full ? 'image' : 'thumb')}
-    alt={alt} style={{ objectPosition: x + '% ' + y + '%' }} />
+  const style = { objectPosition: x + '% ' + y + '%' }
+  if (!full && isUpload(image)) return <Thumbnail id={image} alt={alt} style={style} />
+  return <img loading="lazy" src={mediaImage(image)} alt={alt} style={style} />
 }
 
 // A finished upload becomes a choice. Only the radio input can replace a slot.
