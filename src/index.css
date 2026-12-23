@@ -22,7 +22,7 @@
   --hover:#963248;
   --field:#9f8982;
   --tape:#f6c3c6cf;
-  --row-hover:#f9e1e162;
+  --row-hover:#fae6e562;
   --rule:#6b322524;
   --glass:#fffbf6eb;
   --veil:#fffbf6e0;
@@ -224,7 +224,7 @@ details p a {color:var(--wine);text-decoration:underline;white-space:nowrap}
 
 body:has(dialog[open]) {overflow:hidden}
 dialog {background:var(--paper);border:none;color:var(--ink);padding:0;border-radius:10px;width:min(555px,94vw);max-height:92dvh;max-width:none;overscroll-behavior:contain}
-dialog::backdrop {background:var(--backdrop);backdrop-filter:blur(4px)}
+dialog::backdrop {background:var(--backdrop,#2d101574);backdrop-filter:blur(4px)}
 dialog[open] {animation:show .22s ease-out}
 @keyframes show {from{opacity:0;translate:0 10px}}
 form {padding:38px;position:relative}
@@ -539,5 +539,5 @@ dialog.viewer :focus-visible {outline-color:#fff}
   .wordmarks [aria-hidden] {display:none}
 }
 
-.site-loading {min-height:75svh;display:grid;place-items:center;background:var(--paper,#fffaf5);color:var(--muted)}
+.site-loading {min-height:75svh;display:grid;place-items:center;background:var(--paper,#fffbf6);color:var(--muted)}
 .site-loading span {font:500 22px Note,cursive}

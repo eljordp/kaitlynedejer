@@ -425,6 +425,7 @@ const sectionHints = {
 }
 
 function Look({ look, hasShop, change }) {
+  const note = useId()
   const shown = look.sections.filter(item => item.show && item.id !== 'shop').length
   const toggle = (id, show) => change({ sections: look.sections.map(item => item.id === id ? { ...item, show } : item) })
   return <>
@@ -456,14 +457,15 @@ function Look({ look, hasShop, change }) {
           </div>
           <div className="db-actions">
             <label className="ce-show">
-              <input type="checkbox" checked={item.show} disabled={lastOne}
+              <input type="checkbox" checked={item.show} disabled={lastOne} aria-label={'Show ' + name}
+                aria-describedby={lastOne ? note : undefined}
                 onChange={event => toggle(item.id, event.target.checked)} />Show
             </label>
             <Reorder label={name} items={look.sections} index={index} change={sections => change({ sections })} />
           </div>
         </li>
       })}</ul>
-      {shown === 1 && <p className="ce-note">One of Classes, Brand work or About always stays on, so nobody lands on an empty page.</p>}
+      {shown === 1 && <p className="ce-note" id={note}>One of Classes, Brand work or About always stays on, so nobody lands on an empty page.</p>}
     </section>
   </>
 }

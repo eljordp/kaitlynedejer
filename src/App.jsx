@@ -9,6 +9,7 @@ import { ExternalLink, Preview } from './media'
 import { mediaImage } from './media-url'
 import { applyPalette } from './palettes'
 import { jumpTo, pageSections } from './page-sections'
+import { defaultContent } from './editor-model'
 import './site-public.css'
 
 function Signature({ name }) {
@@ -208,8 +209,10 @@ function previewNavigation(event) {
 export default function App({ profile, preview = false, schedule }) {
   const { intro, bio, socials, shops, content } = profile
   const name = content.hero.firstName + ' ' + content.hero.lastName
-  const page = pageSections(content.look, shops.length > 0)
-  useLayoutEffect(() => applyPalette(content.look.palette), [content.look.palette])
+  // A dashboard tab opened before themes existed sends previews without a look.
+  const look = content.look ?? defaultContent.look
+  const page = pageSections(look, shops.length > 0)
+  useLayoutEffect(() => applyPalette(look.palette), [look.palette])
   useReveal(profile)
   useEffect(() => {
     if (preview) return

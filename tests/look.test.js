@@ -8,6 +8,7 @@ import { defaultContent, sectionIds, validateContent } from '../src/editor-model
 import { defaultPalette, palettes, paletteVars } from '../src/palettes.js'
 import { jumpTo, pageSections } from '../src/page-sections.js'
 import { defaultSettings } from '../src/site-defaults.js'
+import { readHistory, transition } from '../src/settings-history.js'
 
 function luminance(hex) {
   const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
@@ -45,7 +46,10 @@ test('the stylesheet starts in the original theme and colors come only from them
   const root = css.slice(css.indexOf(':root {'), css.indexOf('--display:'))
   const declared = Object.fromEntries([...root.matchAll(/(--[a-z-]+):(#[0-9a-f]+);/g)].map(match => [match[1], match[2]]))
   assert.deepEqual(declared, paletteVars('wine'))
-  const rest = css.replace(root, '')
+  // A backup color inside var() is allowed only if it is the original theme's own value.
+  const fallbacks = [...css.matchAll(/var\((--[a-z-]+),(#[0-9a-f]+)\)/g)]
+  for (const [, name, value] of fallbacks) assert.equal(value, declared[name], name + ' backup')
+  const rest = css.replace(root, '').replace(/var\((--[a-z-]+),#[0-9a-f]+\)/g, 'var($1)')
   for (const value of Object.values(paletteVars('wine'))) {
     assert.ok(!rest.toLowerCase().includes(value), value + ' should use its variable')
   }
@@ -76,6 +80,24 @@ test('saved looks are checked, and settings from before themes keep the original
   for (const sections of bad) assert.throws(() => look('wine', sections), /section/)
   const onlyShop = sectionIds.map(id => ({ id, show: id === 'shop' }))
   assert.throws(() => look('wine', onlyShop), /Keep Classes, Brand work or About showing/)
+})
+
+test('an editor opened before themes keeps the saved colors and sections when it saves', () => {
+  const themed = structuredClone(defaultSettings)
+  themed.content.look = { palette: 'latte', sections: defaultContent.look.sections.map(item => ({ ...item, show: item.id !== 'shop' })) }
+  const current = readHistory({ settings: themed, revision: 4 }, { owner: true })
+  const older = structuredClone(defaultSettings)
+  delete older.content.look
+  older.intro = 'An edit made in an old tab.'
+  for (const action of ['draft', 'publish']) {
+    const next = transition(current, { action, settings: older, revision: 4, schemaVersion: 2 })
+    const saved = action === 'draft' ? next.draft : next.settings
+    assert.deepEqual(saved.content.look, themed.content.look)
+    assert.equal(saved.intro, 'An edit made in an old tab.')
+  }
+  const chosen = { ...structuredClone(older), content: { ...older.content, look: defaultContent.look } }
+  assert.deepEqual(transition(current, { action: 'publish', settings: chosen, revision: 4, schemaVersion: 2 })
+    .settings.content.look, defaultContent.look)
 })
 
 test('one list drives the order, the menu, the top buttons and the skip link', () => {
@@ -113,6 +135,7 @@ test('a page opened without a bookmark stays put, and a hidden section lands on 
     jumpTo('')
     jumpTo('brands', 'instant')
     jumpTo('about')
+    jumpTo('gallery')
     assert.deepEqual(scrolled, [['links', 'instant'], ['about', undefined]])
   } finally {
     delete globalThis.document
@@ -159,6 +182,9 @@ test('the page follows the chosen order, and hidden sections leave no links behi
   for (const gone of ['id="brands"', 'href="#brands"', 'class="partners"', 'id="shop"', 'ShopMy']) {
     assert.ok(!noBrands.includes(gone), gone)
   }
+  const before = structuredClone(defaultSettings)
+  delete before.content.look
+  assert.equal(renderToStaticMarkup(createElement(App, { profile: before, preview: true })), renderToStaticMarkup(createElement(App, { profile: structuredClone(defaultSettings), preview: true })))
   const aboutOnly = render(['-classes', '-brands', 'about', 'shop'])
   assert.ok(!aboutOnly.includes('href="#sculpt"'))
   assert.ok(aboutOnly.includes('<a class="skip" href="#about">Skip to content</a>'))

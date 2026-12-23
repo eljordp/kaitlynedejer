@@ -8,6 +8,8 @@ export const palettes = {
     line: '#ddccc4', focus: '#ad3859', select: '#f4c4ce', social: '#512c32', bandInk: '#6a3340',
     bandRule: '#bb8c90', tint: '#f7efe7', well: '#e9e0da', hover: '#963248', tape: '#f6c3c6',
     field: '#9f8982', shade: '#2d1015', rule: '#6b3225',
+    // Two near-matches kept exactly as the site had them before themes.
+    rowHover: '#fae6e5', bar: '#fffaf5',
   },
   matcha: {
     label: 'Strawberry matcha',
@@ -46,13 +48,14 @@ export function paletteVars(id) {
   const vars = Object.fromEntries(Object.entries(names).map(([key, name]) => ['--' + name, p[key]]))
   return {
     ...vars,
-    '--tape': p.tape + 'cf', '--row-hover': p.pink + '62', '--rule': p.rule + '24',
+    '--tape': p.tape + 'cf', '--row-hover': (p.rowHover || p.pink) + '62', '--rule': p.rule + '24',
     '--glass': p.paper + 'eb', '--veil': p.paper + 'e0', '--shade': p.shade + 'a8', '--backdrop': p.shade + '74',
     '--glow': p.wine + '26',
   }
 }
 
 export function applyPalette(id, root = document.documentElement) {
+  const theme = palettes[id] || palettes[defaultPalette]
   for (const [name, value] of Object.entries(paletteVars(id))) root.style.setProperty(name, value)
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', (palettes[id] || palettes[defaultPalette]).paper)
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme.bar || theme.paper)
 }

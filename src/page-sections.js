@@ -23,6 +23,7 @@ export function pageSections(look, hasShop) {
 // Old bookmarks to a section she has hidden land on her contact links instead.
 export function jumpTo(id, behavior) {
   if (!id) return
-  const target = document.getElementById(id) || document.getElementById('links')
+  const hidden = Object.values(anchors).includes('#' + id) ? document.getElementById('links') : null
+  const target = document.getElementById(id) || hidden
   target?.scrollIntoView({ behavior })
 }
