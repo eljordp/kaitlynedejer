@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { setTimeout as pause } from 'node:timers/promises'
 import { get, put } from '@vercel/blob'
 import { convert } from './media-convert.js'
 import { sourceKey, mediaReview, changeRow } from './media-access.js'
@@ -16,6 +17,39 @@ export class AwaitingTransfer extends Error {}
 
 const handlers = {
   read: findRecord, replace: replaceRecord, get, put, convert,
+}
+
+function matchesSource(source, path, row) {
+  return source && source.blob.pathname === path && source.blob.size === row.bytes &&
+    source.blob.contentType === row.type
+}
+
+// Storage can respond with valid metadata and still interrupt the body.
+// Re-open the same immutable object within the original transfer budget.
+// Never hand a truncated file to the decoder or ask the phone to upload it again.
+async function download(deps, initial, path, options, file, owner, claimed) {
+  let source = initial
+  for (let attempt = 0; ; attempt++) {
+    if (attempt) {
+      if ((await deps.read(owner, claimed.id))?.version !== claimed.version) return false
+      await pause(250 * attempt, undefined, { signal: options.abortSignal })
+      source = await deps.get(path, options)
+      if (!matchesSource(source, path, claimed)) {
+        await source?.stream.cancel()
+        throw new Error('Source changed')
+      }
+    }
+    try {
+      await pipeline(Readable.fromWeb(source.stream), createWriteStream(file, { flags: 'wx', mode: 0o600 }))
+      if ((await stat(file)).size !== claimed.bytes) throw new Error('Incomplete upload')
+      return true
+    } catch (error) {
+      if (attempt >= 2 || options.abortSignal.aborted) throw error
+      if (deps === handlers) console.warn('Retrying private media read',
+        error.message === 'Incomplete upload' ? 'length' : 'stream', attempt + 1)
+      await rm(file, { force: true })
+    }
+  }
 }
 
 // At-least-once delivery. Claim one version before doing expensive work.
@@ -32,15 +66,16 @@ export async function processUpload(message, deps = handlers) {
     return deps.replace(owner, row, changeRow(row, { status: 'failed', retryable: false,
       error: 'Processing timed out. Upload a shorter clip.' }))
   }
-  const source = await deps.get(sourceKey(owner, row), { access: 'private', useCache: false,
-    abortSignal: AbortSignal.timeout(120000) })
+  const path = sourceKey(owner, row)
+  const options = { access: 'private', useCache: false, headers: { 'Accept-Encoding': 'identity' },
+    abortSignal: AbortSignal.timeout(120000) }
+  const source = await deps.get(path, options)
   if (!source) {
     if (Date.now() - Date.parse(row.createdAt) < transferWindow) throw new AwaitingTransfer()
     return deps.replace(owner, row, changeRow(row, { status: 'failed', retryable: false,
       error: 'The transfer didn’t finish. Choose the file again.' }))
   }
-  if (source.blob.pathname !== sourceKey(owner, row) || source.blob.size !== row.bytes ||
-      source.blob.contentType !== row.type) {
+  if (!matchesSource(source, path, row)) {
     await source.stream.cancel()
     return deps.replace(owner, row, changeRow(row, { status: 'failed', retryable: false,
       error: 'The uploaded file did not match the selected file.' }))
@@ -56,8 +91,7 @@ export async function processUpload(message, deps = handlers) {
   try {
     dir = await mkdtemp(join(tmpdir(), 'media-'))
     const file = join(dir, 'source')
-    await pipeline(Readable.fromWeb(source.stream), createWriteStream(file, { flags: 'wx', mode: 0o600 }))
-    if ((await stat(file)).size !== row.bytes) throw new Error('Incomplete upload')
+    if (!await download(deps, source, path, options, file, owner, claimed)) return
     stage = 'conversion'
     const result = await deps.convert(file, row.kind, join(dir, 'web'))
     stage = 'storage'

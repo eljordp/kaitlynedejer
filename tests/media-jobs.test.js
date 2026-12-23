@@ -290,3 +290,21 @@ test('short reads and transient conversion or storage failures allow retry, inva
     if (stage === 'transfer') assert.equal(state.conversions, 0)
   }
 })
+
+test('one short private read recovers on the same ticket, but a changed source cannot be decoded', async () => {
+  for (const changed of [false, true]) {
+    const { state, deps, run } = worker()
+    const get = deps.get
+    deps.get = async (path, options) => {
+      assert.equal(options.headers['Accept-Encoding'], 'identity')
+      state.data = state.reads === 0 ? 'x' : 'test'
+      if (changed && state.reads) state.metadata = { pathname: 'other' }
+      return get(path, options)
+    }
+    await run()
+    assert.equal(state.reads, 2)
+    assert.equal(state.conversions, changed ? 0 : 1)
+    assert.equal(state.row.status, changed ? 'failed' : 'ready')
+    assert.equal(state.row.attempts, 1)
+  }
+})
