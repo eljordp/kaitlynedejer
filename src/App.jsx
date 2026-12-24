@@ -3,6 +3,7 @@ import { Arrow, Calendar, Heart, Pin, SocialIcon } from './components/Icons'
 import Classes from './components/Classes'
 import EmailContacts from './components/EmailContacts'
 import Brands from './components/Brands'
+import PartnerStrip from './components/PartnerStrip'
 import { socials as originalSocials } from './content'
 import { useReveal } from './motion'
 import { ExternalLink, Preview } from './media'
@@ -124,17 +125,7 @@ function Hero({ intro, socials, content, page }) {
       </div>
       {hero.photos.length > 0 && <Portraits key={hero.photos.map(photo => photo.id).join('/')} photos={hero.photos} hint={notes.tap} />}
     </section>
-    {partners.length > 0 && <div className="partners">
-      <div className="frame" data-reveal>
-        <span>{hero.partnersLabel}</span>
-        <div className={'wordmarks' + (partners.length < 6 ? ' short' : '')}>
-          <div className="track">
-            {partners.map((name, i) => <span key={i}>{name}</span>)}
-            {partners.length >= 6 && partners.map((name, i) => <span key={'repeat-' + i} aria-hidden="true">{name}</span>)}
-          </div>
-        </div>
-      </div>
-    </div>}
+    {partners.length > 0 && <PartnerStrip names={partners} label={hero.partnersLabel} />}
   </>
 }
 

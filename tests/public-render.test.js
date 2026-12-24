@@ -99,6 +99,24 @@ test('sparse lists never invent layers, removed clips, partners or actions', () 
   }
 })
 
+test('the partner strip uses each logo once for screen readers and keeps the dashboard order', () => {
+  const profile = structuredClone(defaultSettings)
+  const strip = () => render(profile).split('class="track">')[1].split('</div>')[0]
+  const labels = [...strip().matchAll(/role="img" aria-label="([^"]+)"( aria-hidden="true")?/g)]
+  const { partners } = profile.content.brand
+  assert.deepEqual(labels.filter(match => !match[2]).map(match => match[1]), partners)
+  assert.deepEqual(labels.filter(match => match[2]).map(match => match[1]), partners)
+  const rows = [...strip().matchAll(/--row:(\d+)/g)].map(match => match[1])
+  assert.equal(new Set(rows).size, partners.length)
+
+  profile.content.brand.partners = ['NIKE', 'New & Local', "Burt's Bees", 'J.C. Penney']
+  const edited = strip()
+  assert.ok(!edited.includes('aria-hidden'))
+  assert.equal(edited.match(/class="partner-logo"/g).length, 3)
+  assert.match(edited, /aria-label="NIKE".*<span>New &amp; Local<\/span>.*aria-label="Burt&#x27;s Bees".*aria-label="J.C. Penney"/)
+  assert.deepEqual([...edited.matchAll(/--row:(\d+)/g)].map(match => match[1]), [rows[11], rows[0], rows[7]])
+})
+
 test('post identity, original links and the handwritten feature survive reorder and reused files', () => {
   const profile = structuredClone(defaultSettings)
   const { brand, notes } = profile.content

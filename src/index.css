@@ -114,9 +114,19 @@ h1 .heart path {animation-delay:.3s}
 .partners .frame {display:flex;align-items:center;justify-content:space-between}
 .partners .frame {gap:5%;min-height:clamp(95px,7.3vw,120px)}
 .partners .frame>span {font-size:12px;font-weight:650;text-transform:uppercase;letter-spacing:.15em;padding-right:5%;border-right:1px solid var(--band-rule);line-height:2.5}
-.wordmarks {flex:1;min-width:0;overflow:hidden;font:500 clamp(24px,2.3vw,36px)/1 var(--display);letter-spacing:-.025em;color:var(--wine);mask-image:linear-gradient(90deg,transparent,#000 7%,#000 93%,transparent)}
-.wordmarks .track {display:flex;width:max-content;animation:slide 70s linear infinite}
-.wordmarks span {white-space:nowrap;padding-right:1.6em}
+.wordmarks {flex:1;min-width:0;overflow:hidden;font:500 clamp(24px,2.3vw,36px)/1 var(--display);letter-spacing:-.025em;color:var(--wine);mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}
+.wordmarks img[hidden] {display:none}
+.wordmarks .track {display:flex;align-items:center;justify-content:space-around;width:max-content;min-width:200%;animation:slide 70s linear infinite}
+.wordmarks span {white-space:nowrap;margin-inline:.85em}
+.partner-logo {flex:none;height:2em;background:currentColor;mask:url('./partner-logos.webp') center calc(-2em * var(--row)) / 6.25em auto no-repeat}
+.wordmarks:active .track {animation-play-state:paused}
+@media (hover:hover) {
+  .wordmarks:hover .track {animation-play-state:paused}
+}
+@media (forced-colors:active) {
+  .partner-logo {width:auto!important;height:auto;background:none;mask:none}
+  .partner-logo::before {content:attr(aria-label)}
+}
 @keyframes slide {to {transform:translateX(-50%)}}
 
 /* Studio */
@@ -418,6 +428,7 @@ dialog.viewer :focus-visible {outline-color:#fff}
   .bar nav.open {display:block}
   .bar nav a {display:flex;align-items:center;justify-content:space-between;padding-block:14px;border-top:1px solid var(--line);font-size:18px}
   .bar nav svg {display:block}
+  #top>main {overflow-x:clip}
   .hero {display:flex;flex-direction:column-reverse;gap:32px;padding:28px 0 26px}
   .portraits {width:min(91%,355px);margin:0}
   .main-photo {aspect-ratio:1.12}
@@ -535,7 +546,7 @@ dialog.viewer :focus-visible {outline-color:#fff}
   *,*::before,*::after {animation:none!important;transition:none!important}
   [data-reveal] {opacity:1!important;translate:none!important}
   .wordmarks {mask-image:none}
-  .wordmarks .track {width:auto;flex-wrap:wrap;justify-content:center;gap:10px 0}
+  .wordmarks .track {width:auto;min-width:0;flex-wrap:wrap;justify-content:center;gap:10px 0;padding-block:12px}
   .wordmarks [aria-hidden] {display:none}
 }
 

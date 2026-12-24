@@ -15,8 +15,8 @@ div.main-photo {cursor:default}
 .tap-hint {max-width:65%;text-align:right}
 .instant span {min-height:1.35em}
 .wordmarks.short {mask-image:none}
-.wordmarks.short .track {width:auto;flex-wrap:wrap;justify-content:center;gap:10px 0;animation:none}
-.wordmarks.short span {white-space:normal;padding:0 .75em;max-width:100%}
+.wordmarks.short .track {width:auto;min-width:0;flex-wrap:wrap;justify-content:center;gap:10px 0;animation:none;padding-block:12px}
+.wordmarks.short span {white-space:normal;max-width:calc(100% - 1.7em)}
 .partners .frame>span {max-width:33%;line-height:1.5;padding-block:5px}
 
 .class-section:not(:has(.class-image)) .class-text,.about>div:only-child,.brand-layout>.services:only-child {
@@ -106,5 +106,5 @@ div.main-photo {cursor:default}
   .scribble.swipe {flex-direction:row;justify-content:center}
 }
 @media (prefers-reduced-motion:reduce) {
-  .wordmarks span {white-space:normal;max-width:100%}
+  .wordmarks span {white-space:normal;max-width:calc(100% - 1.7em)}
 }

@@ -397,7 +397,7 @@ function BrandWork({ content, media, patch, updateContent }) {
     <Panel title="Highlights" hint="Three numbers, their labels and when you checked them">
       <Highlights stats={brand.stats} change={stats => change({ stats })} />
     </Panel>
-    <Panel title="Past partners" hint="The names that move across your page">
+    <Panel title="Past partners" hint="Partners with a saved logo show it automatically. New names appear as text.">
       <TextList title="partner" items={brand.partners} limit={limits.partners} maxLength={limits.partner}
         change={partners => change({ partners })} />
     </Panel>
